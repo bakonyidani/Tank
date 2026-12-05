@@ -363,6 +363,11 @@ export function buildSherman() {
   add(turret, new THREE.BoxGeometry(0.13, 0.07, 0.01), M.glass, 0.42, 0.64, -0.525);
   mount(turret, 'gunnerPeriscope', 0.42, 0.64, -0.54, 0, STATION_COLORS.gunner, mounts, markers);
 
+  // Commander's vane sight: a single blade on a post, dead ahead of the front vision block and parallel to the bore.
+  // Its tip sits just under the block's line of sight, so laying the blade on a target points the gun at it.
+  add(turret, new THREE.CylinderGeometry(0.012, 0.016, 0.12, 6), M.steel, 0.4, 0.6, -0.62);
+  add(turret, new THREE.BoxGeometry(0.006, 0.1, 0.07), M.steel, 0.4, 0.705, -0.62);
+
   // Gun on its trunnions, behind the M34A1 mantlet.
   const gun = new THREE.Group();
   gun.position.set(0, 0.33, -0.86);
