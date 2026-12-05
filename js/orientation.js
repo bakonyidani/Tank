@@ -9,7 +9,7 @@ const SVGNS = 'http://www.w3.org/2000/svg';
 const HULL = [[-1.29, -2.7], [1.29, -2.7], [1.29, 2.98], [-1.29, 2.98]];
 const TURRET_Z = 0.05;                 // ring centre behind hull centre
 const CUPOLA = {x:0.4, z:0.3};         // turret-local
-const BLOCK_FOV = 50;                  // degrees, matches the periscope view
+const BLOCK_FOV = 70;                  // degrees, matches the periscope view
 
 /**
  * @typedef {Object} OrientationIcon

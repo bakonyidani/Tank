@@ -18,13 +18,14 @@ const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.get
  * @property {number} heading   degrees, clockwise from north
  * @property {number} turretDeg traverse relative to hull, clockwise
  * @property {number} gunDeg    elevation, + up
+ * @property {number} traverseRate current turret speed, degrees per second, + clockwise
  */
 
 /**
  * @typedef {Object} Game
  * @property {StationId} station
  * @property {TankState} tank
- * @property {{block:number}} commander
+ * @property {{block:number, override:number}} commander  override: handle deflection -1..1
  */
 
 /** @type {{id:StationId, label:string, ready:boolean}[]} */
@@ -37,15 +38,17 @@ const STATIONS = [
 ];
 
 const BLOCK_NAMES = ['front', 'right front', 'right rear', 'rear', 'left rear', 'left front'];
-const BLOCK_HFOV = 50;     // horizontal field of a cupola vision block, degrees, unity power
+const BLOCK_HFOV = 70;     // horizontal field of a cupola vision block, degrees, unity power.
+                           // Blocks are 60° apart, so neighbours overlap by about 10°.
 const BLOCK_TILT = -3;     // blocks look very slightly down
 const GUN_LIMITS = {min:-10, max:25};
+const TRAVERSE = {maxRate:24, accel:60}; // 360° in 15 s under power traverse; hydraulic spool-up in about 0.4 s
 
 /** @type {Game} */
 const game = {
   station:'commander',
-  tank:{x:0, z:0, heading:0, turretDeg:0, gunDeg:0},
-  commander:{block:0}
+  tank:{x:0, z:0, heading:0, turretDeg:0, gunDeg:0, traverseRate:0},
+  commander:{block:0, override:0}
 };
 
 /* ---------- three.js setup ---------- */
@@ -83,8 +86,9 @@ function applyTank(t) {
 
 /** The vision block window: wide slit, centred, sized for a landscape phone. @param {number} W @param {number} H @returns {Rect} */
 function periscopeRect(W, H) {
-  const top = 56, ratio = 3;
-  const w = Math.round(Math.min(W * 0.7, (H - top - 24) * ratio, 1100));
+  const top = 50, ratio = 3;
+  // leave room at the bottom for the thumb controls (override right, loading left)
+  const w = Math.round(Math.min(W * 0.7, (H - top - 90) * ratio, 1100));
   const h = Math.round(w / ratio);
   return {x:Math.round((W - w) / 2), y:Math.round(top + (H - top - h) / 2 - H * 0.03), w, h};
 }
@@ -148,11 +152,41 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight' || e.key === '.' || e.key === '>') stepBlock(1);
 });
 
-/* Test controls stand in for the gunner until that station exists. */
-const sT = /** @type {HTMLInputElement} */ ($('sT')), sG = /** @type {HTMLInputElement} */ ($('sG'));
+/* Commander's override: a spring-loaded handle under the right thumb. Deflection sets traverse speed. */
+const ovr = $('ovr'), knob = $('knob');
+/** @type {number|null} */
+let ovrPointer = null;
+/** @param {PointerEvent} e */
+function ovrFromPointer(e) {
+  const r = ovr.getBoundingClientRect();
+  const travel = r.width / 2 - knob.offsetWidth / 2 - 4;
+  game.commander.override = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / travel));
+}
+ovr.addEventListener('pointerdown', (e) => { ovrPointer = e.pointerId; ovr.setPointerCapture(e.pointerId); ovrFromPointer(e); });
+ovr.addEventListener('pointermove', (e) => { if (e.pointerId === ovrPointer) ovrFromPointer(e); });
+const ovrRelease = (/** @type {PointerEvent} */ e) => { if (e.pointerId === ovrPointer) { ovrPointer = null; game.commander.override = 0; } };
+ovr.addEventListener('pointerup', ovrRelease);
+ovr.addEventListener('pointercancel', ovrRelease);
+/** @type {Set<string>} */
+const keys = new Set();
+window.addEventListener('keydown', (e) => keys.add(e.key.toLowerCase()));
+window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+
+/** Hydraulic traverse: speed follows the handle, with a short spool-up. @param {number} dt */
+function updateTurret(dt) {
+  let handle = game.commander.override;
+  if (ovrPointer == null && game.station === 'commander') handle = (keys.has('e') || keys.has('d') ? 1 : 0) - (keys.has('q') || keys.has('a') ? 1 : 0);
+  const target = Math.sign(handle) * Math.pow(Math.abs(handle), 1.6) * TRAVERSE.maxRate; // fine control near centre
+  const t = game.tank, dv = target - t.traverseRate, step = TRAVERSE.accel * dt;
+  t.traverseRate += Math.max(-step, Math.min(step, dv));
+  t.turretDeg = ((t.turretDeg + t.traverseRate * dt + 540) % 360) - 180;
+  knob.style.transform = `translateX(${(handle * (ovr.clientWidth / 2 - knob.offsetWidth / 2 - 4)).toFixed(1)}px)`;
+}
+
+/* Test control stands in for the gunner's elevation until that station exists. */
+const sG = /** @type {HTMLInputElement} */ ($('sG'));
 sG.min = String(GUN_LIMITS.min);
 sG.max = String(GUN_LIMITS.max);
-sT.addEventListener('input', () => { game.tank.turretDeg = Number(sT.value); });
 sG.addEventListener('input', () => { game.tank.gunDeg = Number(sG.value); });
 $('testBtn').addEventListener('click', () => {
   const p = $('test');
@@ -168,7 +202,7 @@ function updateHud() {
   updateOrientation(icon, t.turretDeg, game.station === 'commander' ? c.block : null);
   $('blockName').textContent = `Block ${c.block + 1} of 6 · ${BLOCK_NAMES[c.block]}`;
   $('turretRead').textContent = `Turret ${fmt3(t.turretDeg)}° · Gun ${t.gunDeg >= 0 ? '+' : '−'}${Math.abs(t.gunDeg).toFixed(1)}°`;
-  $('vT').textContent = fmt3(t.turretDeg) + '°';
+  $('ovrRate').textContent = Math.abs(t.traverseRate) < 0.05 ? 'Override' : `${Math.abs(t.traverseRate).toFixed(0)}°/s ${t.traverseRate > 0 ? '▶' : '◀'}`;
   $('vG').textContent = (t.gunDeg >= 0 ? '+' : '') + t.gunDeg.toFixed(1) + '°';
 }
 
@@ -200,7 +234,12 @@ function renderOutside() {
   renderer.render(world.scene, orbitCam);
 }
 
-function frame() {
+let last = performance.now();
+/** @param {number} now */
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  updateTurret(dt);
   applyTank(game.tank);
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);

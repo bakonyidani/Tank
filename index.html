@@ -18,8 +18,8 @@ html,body{margin:0;height:100%;overflow:hidden;touch-action:none;color:var(--ink
 body{background:radial-gradient(ellipse 70% 60% at 50% 45%,#2a2d1f 0%,#17190f 55%,#0b0c07 100%)}
 body[data-station=outside]{background:#b4c2c0}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block}
-#tabs{position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:4px;background:var(--panel);padding:4px;border-radius:12px;max-width:calc(100vw - 16px);overflow-x:auto}
-#tabs button{min-height:40px;padding:0 12px;border:0;border-radius:9px;background:transparent;color:var(--dim);font:600 16px/1 "Saira Condensed",sans-serif;white-space:nowrap;cursor:pointer}
+#tabs{position:fixed;top:max(6px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:2px;background:var(--panel);padding:3px;border-radius:9px;max-width:calc(100vw - 16px);overflow-x:auto}
+#tabs button{min-height:30px;padding:0 9px;border:0;border-radius:7px;background:transparent;color:var(--dim);font:600 14px/1 "Saira Condensed",sans-serif;white-space:nowrap;cursor:pointer}
 #tabs button.on{background:var(--ink);color:#15170f}
 #tabs button:disabled{opacity:.4;cursor:default}
 button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
@@ -30,21 +30,26 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-
 .side:active{background:rgba(255,178,62,.25)}
 #prev{left:calc(max(10px,env(safe-area-inset-left)))}
 #next{right:calc(max(10px,env(safe-area-inset-right)))}
-#orient{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));width:min(26vh,130px);height:min(26vh,130px);background:var(--panel);border-radius:50%;padding:6px}
+#orient{position:fixed;left:max(10px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));width:min(26vh,120px);height:min(26vh,120px);background:var(--panel);border-radius:50%;padding:6px}
 #orient svg{width:100%;height:100%;display:block;overflow:visible}
-#info{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));text-align:right;display:grid;gap:6px;justify-items:end}
+#info{position:fixed;right:max(12px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));text-align:right;display:grid;gap:6px;justify-items:end}
 #info .read{background:var(--panel);padding:6px 10px;border-radius:10px;font-size:16px;line-height:1.25}
 #info .read b{font-weight:700;color:var(--amber)}
 #info .read span{color:var(--dim)}
 #testBtn{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid rgba(230,235,210,.3);background:var(--panel);color:var(--dim);font:600 15px/1 "Saira Condensed",sans-serif;cursor:pointer}
 #testBtn.on{color:var(--amber);border-color:var(--amber)}
-#test{position:fixed;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));width:min(52vw,460px);background:var(--panel);border-radius:12px;padding:6px 12px;display:grid;gap:2px}
+#test{position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 96px);width:min(34vw,260px);z-index:2;background:var(--panel);border-radius:12px;padding:6px 12px;display:grid;gap:2px}
 #test[hidden]{display:none}
 #test label{font-size:15px;color:var(--dim)}
 #test label b{float:right;color:var(--ink)}
 #test input{width:100%;height:28px;margin:0;accent-color:var(--amber)}
 #test small{color:var(--dim);font-size:13px}
 body[data-station=outside] .cmdr{display:none}
+#ovr{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:min(42vw,230px);height:58px;border-radius:29px;background:var(--panel);border:1px solid rgba(230,235,210,.3);touch-action:none;cursor:grab;display:grid;place-items:center}
+#ovr::before{content:"◀";position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--dim);font-size:13px}
+#ovr::after{content:"▶";position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--dim);font-size:13px}
+#knob{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#59613a,#2f3420);border:2px solid var(--ink);box-shadow:0 3px 10px rgba(0,0,0,.5);pointer-events:none}
+#ovrRate{position:absolute;bottom:calc(100% + 4px);right:0;font-size:14px;color:var(--dim);white-space:nowrap}
 #rotate{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,9,5,.92);padding:24px;text-align:center}
 #rotate[hidden]{display:none}
 #rotate h2{margin:0 0 6px;font-size:30px;line-height:1.05}
@@ -63,12 +68,12 @@ body[data-station=outside] .cmdr{display:none}
 <div id="orient"></div>
 <div id="info">
   <div class="read"><div class="cmdr"><b id="blockName">Block 1 of 6 · front</b></div><span id="turretRead">Turret 000° · Gun +0.0°</span></div>
-  <button id="testBtn">Test turret</button>
+  <button id="testBtn">Test gun</button>
 </div>
+<div id="ovr" class="cmdr" role="slider" aria-label="Commander's traverse override" aria-valuemin="-1" aria-valuemax="1" aria-valuenow="0"><div id="ovrRate">Override</div><div id="knob"></div></div>
 <div id="test" hidden>
-  <label>Turret traverse <b id="vT">000°</b><input id="sT" type="range" min="-180" max="180" step="1" value="0"></label>
   <label>Gun elevation <b id="vG">+0.0°</b><input id="sG" type="range" min="-10" max="25" step="0.5" value="0"></label>
-  <small>Stand-in for the gunner's controls.</small>
+  <small>Stand-in for the gunner's elevation.</small>
 </div>
 <div id="rotate" hidden>
   <div><h2>Turn your phone sideways</h2><p>The cupola view is laid out for landscape.</p><button id="rotateOk">Use it upright anyway</button></div>
