@@ -1,5 +1,5 @@
 // Single-player crew prototype. One Sherman, several stations that look at the same tank state.
-// Working so far: commander, gunner (sights and laying, no firing yet), outside view.
+// Working so far: commander, gunner (sights and laying, no firing yet), driver (controls only), outside view.
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {buildSherman} from './sherman.js';
@@ -7,6 +7,7 @@ import {createWorld} from './world.js';
 import {createOrientation, updateOrientation} from './orientation.js';
 import {createHandle, drawHandle, curve} from './handle.js';
 import {buildReticle} from './reticle.js';
+import {createDial, setDial} from './gauges.js';
 
 const D = Math.PI / 180;
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -14,6 +15,7 @@ const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.get
 /** @typedef {'commander'|'gunner'|'driver'|'bowGunner'|'outside'} StationId */
 /** @typedef {'main'|'coax'} Weapon */
 /** @typedef {'periscope'|'telescope'} GunnerSight */
+/** @typedef {'R'|'N'|'1'|'2'|'3'|'4'|'5'} Gear */
 
 /**
  * @typedef {Object} TankState
@@ -32,13 +34,14 @@ const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.get
  * @property {TankState} tank
  * @property {{block:number}} commander
  * @property {{weapon:Weapon, sight:GunnerSight}} gunner
+ * @property {{gear:Gear}} driver
  */
 
 /** @type {{id:StationId, label:string, ready:boolean}[]} */
 const STATIONS = [
   {id:'commander', label:'Commander', ready:true},
   {id:'gunner', label:'Gunner', ready:true},
-  {id:'driver', label:'Driver', ready:false},
+  {id:'driver', label:'Driver', ready:true},
   {id:'bowGunner', label:'Bow gunner', ready:false},
   {id:'outside', label:'Outside', ready:true}
 ];
@@ -49,6 +52,10 @@ const BLOCK_TILT = -3;      // blocks look very slightly down
 const PERISCOPE_HFOV = 50;  // gunner's M4A1 periscope, unity window
 const TELESCOPE_FOV = 9;    // M38A2 telescope in the periscope: 1.44×, 9° true field
 const M70_FOV = 12.3;       // M70 direct-sight telescope on the gun: 3×, 12°19′ true field
+// On screen the two telescopes keep their true magnification ratio (3 / 1.44): the M38A2 circle shows its whole 9° field,
+// and the M70 is drawn about twice as large per degree, so a phone shows the central part of its field.
+const MAG = {m38:1.44, m70:3};
+const DRIVER_HFOV = 60;     // driver's M6 periscope, unity
 const GUN_LIMITS = {min:-10, max:25};
 const TRAVERSE = {maxRate:24, accel:60}; // 360° in 15 s under power; hydraulic spool-up ~0.4 s
 const ELEVATE = {maxRate:4, accel:20};   // hand-wheel elevation, deg/s
@@ -58,7 +65,8 @@ const game = {
   station:'commander',
   tank:{x:0, z:0, heading:0, turretDeg:0, gunDeg:0, traverseRate:0, elevateRate:0},
   commander:{block:0},
-  gunner:{weapon:'main', sight:'periscope'}
+  gunner:{weapon:'main', sight:'periscope'},
+  driver:{gear:'N'}
 };
 
 /* ---------- three.js setup ---------- */
@@ -109,9 +117,9 @@ function blockRect(W, H) {
  * @param {number} W @param {number} H @returns {{win:Rect, scope:Rect, tele:Rect}}
  */
 function gunnerRects(W, H) {
-  const x0 = 124, x1 = W - 16, y0 = 60, y1 = H - 82, gap = 14; // clear of the orientation icon, readouts and thumb controls
+  const x0 = 124, x1 = W - 16, y0 = 54, y1 = H - 78, gap = 14; // clear of the orientation icon, top readout and thumb controls
   const aw = x1 - x0, ah = y1 - y0;
-  const d = Math.round(Math.min(ah, aw * 0.36));
+  const d = Math.round(Math.min(ah, aw * 0.4));
   const wh = Math.round(d * 0.78);
   const ww = Math.round(Math.min(aw - d - gap, wh * 2.6));
   const left = Math.round(x0 + (aw - ww - gap - d) / 2);
@@ -128,17 +136,29 @@ function place(el, r) {
   Object.assign(el.style, {left:r.x + 'px', top:r.y + 'px', width:r.w + 'px', height:r.h + 'px'});
 }
 
-let rects = {block:blockRect(1, 1), ...gunnerRects(1, 1)};
+/** Driver: wide M6 periscope slit at the top, levers at the edges, gear/throttle/dials along the bottom. @param {number} W @param {number} H @returns {Rect} */
+function driverRect(W, H) {
+  const top = 54, bottom = Math.min(H * 0.27, 108) + 22;
+  const w = Math.round(Math.min(W - 2 * 96, (H - top - bottom) * 3));
+  const h = Math.round(w / 3);
+  return {x:Math.round((W - w) / 2), y:top + Math.round((H - top - bottom - h) / 2), w, h};
+}
+
+let rects = {block:blockRect(1, 1), ...gunnerRects(1, 1), drv:driverRect(1, 1)};
+let m70Fov = M70_FOV; // the part of the M70's field that fits on screen
 let rotateDismissed = false;
 function layout() {
   const W = window.innerWidth, H = window.innerHeight;
   renderer.setSize(W, H, false);
-  rects = {block:blockRect(W, H), ...gunnerRects(W, H)};
+  rects = {block:blockRect(W, H), ...gunnerRects(W, H), drv:driverRect(W, H)};
+  const pxPerDeg38 = rects.scope.w / TELESCOPE_FOV;
+  m70Fov = Math.min(M70_FOV, rects.tele.w / (pxPerDeg38 * MAG.m70 / MAG.m38));
+  $('gTele').innerHTML = buildReticle(m70Fov);
+  place($('dWin'), rects.drv);
   place($('frame'), rects.block);
   place($('gWin'), rects.win);
   place($('gScope'), rects.scope);
   place($('gTele'), rects.tele);
-  placeTag();
   const mid = rects.block.y + rects.block.h / 2 + 'px';
   Object.assign($('prev').style, {left:Math.max(8, rects.block.x - 74) + 'px', top:mid});
   Object.assign($('next').style, {left:Math.min(W - 64, rects.block.x + rects.block.w + 18) + 'px', top:mid, right:'auto'});
@@ -214,16 +234,44 @@ $('gWeapon').addEventListener('click', () => {
 });
 
 /* Tap a sight to move your eye to the other one. */
-$('gTele').insertAdjacentHTML('beforeend', buildReticle(M70_FOV));
 function setSight(/** @type {GunnerSight} */ s) {
   game.gunner.sight = s;
   document.body.dataset.sight = s;
-  $('gTag').textContent = s === 'periscope' ? 'M4A1 periscope · M38A2 1.44× · tap for M70' : 'M70 telescope 3× · tap for periscope';
-  placeTag();
 }
-function placeTag() {
-  const r = game.gunner.sight === 'periscope' ? rects.win : rects.tele;
-  Object.assign($('gTag').style, {left:r.x + 'px', top:(r.y - 22) + 'px'});
+
+/* ---------- driver controls (layout only; nothing drives yet) ---------- */
+const leftLever = createHandle($('dLeft'), 'y', 'pull');
+const rightLever = createHandle($('dRight'), 'y', 'pull');
+const throttle = createHandle($('dThrottle'), 'y', 'set');
+const speedo = createDial($('speedo'), {max:30, major:10, minor:2, label:'Speedometer', unit:'MPH'});
+const tacho = createDial($('tacho'), {max:3000, major:500, minor:100, label:'Rev counter', unit:'RPM ×100', red:2600, scale:100});
+/** H-gate positions in % of the gate box. Neutral sits on the cross bar. @type {{g:Gear, x:number, y:number}[]} */
+const GATE = [
+  {g:'R', x:18, y:20}, {g:'1', x:18, y:80}, {g:'2', x:50, y:20}, {g:'3', x:50, y:80},
+  {g:'4', x:82, y:20}, {g:'5', x:82, y:80}, {g:'N', x:50, y:50}
+];
+$('gate').innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+  <path d="M18 20V80M50 20V80M82 20V80M18 50H82" stroke="#3a3e2c" stroke-width="7" stroke-linecap="round" fill="none" vector-effect="non-scaling-stroke"/></svg>` +
+  GATE.map((p) => `<button data-g="${p.g}" style="left:${p.x}%;top:${p.y}%">${p.g}</button>`).join('');
+function renderGear() {
+  for (const b of $('gate').querySelectorAll('button')) b.classList.toggle('on', /** @type {HTMLElement} */ (b).dataset.g === game.driver.gear);
+}
+$('gate').addEventListener('click', (e) => {
+  const b = /** @type {HTMLElement} */ (e.target).closest('button');
+  if (!b) return;
+  game.driver.gear = /** @type {Gear} */ (b.dataset.g);
+  renderGear();
+});
+renderGear();
+
+function updateDriverControls() {
+  drawHandle(leftLever, leftLever.value);
+  drawHandle(rightLever, rightLever.value);
+  drawHandle(throttle, throttle.value);
+  $('thrRead').textContent = throttle.value < 0.02 ? 'Idle' : Math.round(throttle.value * 100) + '%';
+  // No engine model yet: show idle plus the throttle opening, and a standing tank.
+  setDial(tacho, 500 + throttle.value * 2100);
+  setDial(speedo, 0);
 }
 for (const id of ['gWin', 'gScope']) $(id).addEventListener('click', () => setSight('telescope'));
 $('gTele').addEventListener('click', () => setSight('periscope'));
@@ -285,10 +333,18 @@ const fmtEl = (deg) => (deg >= 0 ? '+' : '−') + Math.abs(deg).toFixed(1) + '°
 
 function updateHud() {
   const t = game.tank, c = game.commander;
-  updateOrientation(icon, t.turretDeg, game.station === 'commander' ? c.block : null);
-  $('blockName').textContent = `Block ${c.block + 1} of 6 · ${BLOCK_NAMES[c.block]}`;
-  $('weaponName').textContent = game.gunner.weapon === 'main' ? '75 mm M3' : 'Coax .30 cal';
-  $('turretRead').textContent = `Turret ${fmt3(t.turretDeg)}° · Gun ${fmtEl(t.gunDeg)}`;
+  const st = game.station;
+  updateOrientation(icon, t.turretDeg, st === 'commander' ? c.block : null);
+  const tur = `Turret ${fmt3(t.turretDeg)}° · Gun ${fmtEl(t.gunDeg)}`;
+  /** @type {Record<StationId, string>} */
+  const line = {
+    commander:`<b>Block ${c.block + 1} of 6 · ${BLOCK_NAMES[c.block]}</b> · ${tur}`,
+    gunner:`<b>${game.gunner.weapon === 'main' ? '75 mm' : 'Coax'}</b> · ${game.gunner.sight === 'periscope' ? 'M4A1 periscope' : 'M70 telescope'} (tap to switch) · ${tur}`,
+    driver:`<b>Gear ${game.driver.gear}</b> · M6 periscope`,
+    bowGunner:'',
+    outside:''
+  };
+  if ($('read').innerHTML !== line[st]) $('read').innerHTML = line[st];
   $('ovrRate').textContent = Math.abs(t.traverseRate) < 0.05 ? 'Override' : `${Math.abs(t.traverseRate).toFixed(0)}°/s ${t.traverseRate > 0 ? '▶' : '◀'}`;
   $('travRate').textContent = Math.abs(t.traverseRate) < 0.05 ? 'Traverse' : `${Math.abs(t.traverseRate).toFixed(0)}°/s ${t.traverseRate > 0 ? '▶' : '◀'}`;
   $('elevRate').textContent = fmtEl(t.gunDeg);
@@ -335,8 +391,11 @@ function frame(now) {
       renderView('gunnerPeriscope', rects.win, PERISCOPE_HFOV, game.tank.gunDeg);
       renderView('gunnerPeriscope', rects.scope, TELESCOPE_FOV, game.tank.gunDeg);
     } else {
-      renderView('gunnerTelescope', rects.tele, M70_FOV, 0); // mounted on the gun itself
+      renderView('gunnerTelescope', rects.tele, m70Fov, 0); // mounted on the gun itself
     }
+  } else if (game.station === 'driver') {
+    renderView('driver', rects.drv, DRIVER_HFOV, -2);
+    updateDriverControls();
   } else {
     orbit.update();
     renderer.render(world.scene, orbitCam);

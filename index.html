@@ -44,10 +44,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-
 #next{right:calc(max(10px,env(safe-area-inset-right)))}
 #orient{position:fixed;left:max(10px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));width:min(26vh,120px);height:min(26vh,120px);background:var(--panel);border-radius:50%;padding:6px}
 #orient svg{width:100%;height:100%;display:block;overflow:visible}
-#info{position:fixed;right:max(12px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));text-align:right;display:flex;gap:8px;align-items:flex-start}
-#info .read{background:var(--panel);padding:6px 10px;border-radius:10px;font-size:16px;line-height:1.25}
-#info .read b{font-weight:700;color:var(--amber)}
-#info .read span{color:var(--dim)}
+#helpBtn{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));z-index:5}
+#read{position:fixed;left:50%;transform:translateX(-50%);top:calc(max(4px,env(safe-area-inset-top)) + 32px);font-size:14px;line-height:1.2;color:var(--dim);white-space:nowrap;pointer-events:none;text-align:center}
+#read b{color:var(--amber);font-weight:600}
+body[data-station=gunner],body[data-station=driver]{background:#14160e}
 .handle{position:fixed;background:var(--panel);border:1px solid rgba(230,235,210,.3);touch-action:none;cursor:grab}
 .handle .knob{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#59613a,#2f3420);border:2px solid var(--ink);box-shadow:0 3px 10px rgba(0,0,0,.5);pointer-events:none}
 .handle.h{right:max(14px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:min(36vw,220px);height:58px;border-radius:29px}
@@ -60,7 +60,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-
 .handle.v .rate{left:0;right:auto}
 .view{position:fixed;pointer-events:none}
 #gWin{border-radius:4px;box-shadow:0 0 0 8px #22251a,0 0 0 10px #0a0b07,0 8px 30px 10px rgba(0,0,0,.6),inset 0 0 22px 6px rgba(0,0,0,.55);background:linear-gradient(180deg,rgba(70,110,90,.08),rgba(20,50,40,.2))}
-#gScope{border-radius:22%;background:radial-gradient(closest-side,transparent 93%,rgba(0,0,0,.85) 97%,#24271b 99%);box-shadow:0 0 0 6px #24271b,0 0 0 8px #0a0b07,0 8px 30px 10px rgba(0,0,0,.6)}
+/* Round sights: the overlay is square and paints everything outside the circle in the housing colour, so the render's corners never show. */
+#gScope,#gTele{background:radial-gradient(closest-side,transparent 94%,rgba(0,0,0,.9) 96%,#2e3223 97.5%,#454a35 98.6%,#14160e 100%)}
 #gScope .ret{position:absolute;inset:0;width:100%;height:100%}
 #gScope .ret text{paint-order:stroke;stroke:rgba(220,225,200,.35);stroke-width:.4px}
 #gMid{position:fixed;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center}
@@ -72,24 +73,39 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-
 #gWeapon .lever{position:absolute;left:50%;top:50%;width:7px;height:20px;margin-left:-3.5px;border-radius:4px;background:linear-gradient(90deg,#8d9298,#f2f4f6 45%,#9aa0a6);transform-origin:50% 0;transform:rotate(180deg);transition:transform .12s cubic-bezier(.5,1.8,.6,1)}
 #gWeapon .lever::after{content:"";position:absolute;left:50%;bottom:-4px;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#9aa0a6)}
 #gWeapon[data-w=coax] .lever{transform:rotate(0deg)}
-#gTele{border-radius:50%;background:radial-gradient(closest-side,transparent 95%,rgba(0,0,0,.85) 98%,#24271b 100%);box-shadow:0 0 0 8px #24271b,0 0 0 10px #0a0b07,0 8px 30px 10px rgba(0,0,0,.6)}
 #gTele .ret{position:absolute;inset:0;width:100%;height:100%}
 #gTele .ret text{paint-order:stroke;stroke:rgba(220,225,200,.35);stroke-width:.4px}
 .gnr.view{pointer-events:auto;cursor:pointer}
 body[data-sight=periscope] .tele,body[data-sight=telescope] .peri{display:none!important}
-.sightTag{position:fixed;font-size:13px;color:var(--dim);pointer-events:none;white-space:nowrap}
+.tiller{position:fixed;bottom:max(12px,env(safe-area-inset-bottom));width:64px;height:min(64vh,250px);border-radius:14px;background:linear-gradient(90deg,#11130c,#22251a 50%,#11130c);border:1px solid rgba(230,235,210,.25);touch-action:none;cursor:grab}
+.tiller .knob{position:absolute;left:4px;right:4px;top:50%;height:30px;margin-top:-15px;border-radius:15px;background:linear-gradient(#6a7246,#363b24);border:2px solid var(--ink);box-shadow:0 3px 8px rgba(0,0,0,.6);pointer-events:none}
+.tiller .rate{left:0;right:auto;font-size:13px}
+#dLeft{left:max(12px,env(safe-area-inset-left))}
+#dRight{right:max(12px,env(safe-area-inset-right))}
+#dRight .rate{right:0;left:auto}
+#dWin{border-radius:4px;box-shadow:0 0 0 8px #22251a,0 0 0 10px #0a0b07,0 8px 30px 10px rgba(0,0,0,.6),inset 0 0 22px 6px rgba(0,0,0,.55);background:linear-gradient(180deg,rgba(70,110,90,.08),rgba(20,50,40,.2))}
+#dBottom{position:fixed;left:50%;transform:translateX(-50%);bottom:max(8px,env(safe-area-inset-bottom));display:flex;gap:10px;align-items:flex-end}
+.dial{width:min(24vh,96px);height:min(24vh,96px)}
+.dial svg{width:100%;height:100%;display:block}
+#gate{position:relative;width:132px;height:96px;border-radius:10px;background:#0f110a;border:1px solid rgba(230,235,210,.25)}
+#gate svg{position:absolute;inset:0;width:100%;height:100%}
+#gate button{position:absolute;width:40px;height:34px;margin:-17px 0 0 -20px;border:0;background:transparent;color:var(--dim);font:700 15px/1 "Saira Condensed",sans-serif;cursor:pointer;border-radius:8px}
+#gate button.on{color:#15170f;background:var(--amber)}
+#dThrottle{position:relative;width:52px;height:min(25vh,100px);border-radius:12px;background:#0f110a;border:1px solid rgba(230,235,210,.25);touch-action:none;cursor:grab}
+#dThrottle .knob{position:absolute;left:5px;right:5px;top:50%;height:22px;margin-top:-11px;border-radius:6px;background:linear-gradient(#c9ccc0,#6f735f);pointer-events:none}
+#dThrottle .rate{left:50%;right:auto;transform:translateX(-50%);font-size:13px}
 #gFire{width:58px;height:58px;border-radius:50%;border:2px solid #f0d6c8;background:radial-gradient(circle at 40% 35%,#c4422f,#7a1f14);color:#fff;font:700 14px/1 "Saira Condensed",sans-serif;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.5)}
 #gFire:active{transform:scale(.95)}
 #toast{position:fixed;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 70px);transform:translateX(-50%);background:var(--panel);padding:6px 12px;border-radius:9px;font-size:15px;opacity:0;transition:opacity .25s;pointer-events:none}
 #toast.show{opacity:1}
-body:not([data-station=commander]) .cmdr,body:not([data-station=gunner]) .gnr{display:none!important}
+body:not([data-station=commander]) .cmdr,body:not([data-station=gunner]) .gnr,body:not([data-station=driver]) .drv{display:none!important}
 
 #rotate{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,9,5,.92);padding:24px;text-align:center}
 #rotate[hidden]{display:none}
 #rotate h2{margin:0 0 6px;font-size:30px;line-height:1.05}
 #rotate p{margin:0 0 14px;color:var(--dim)}
 #rotate button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--ink);background:transparent;color:var(--ink);font:600 16px/1 "Saira Condensed",sans-serif}
-@media (max-height:380px){#info .read{font-size:14px}}
+
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
@@ -100,21 +116,27 @@ body:not([data-station=commander]) .cmdr,body:not([data-station=gunner]) .gnr{di
 <button id="prev" class="side cmdr" aria-label="Vision block to the left">&lsaquo;</button>
 <button id="next" class="side cmdr" aria-label="Vision block to the right">&rsaquo;</button>
 <div id="orient"></div>
-<div id="info">
-  <div class="read"><div class="cmdr"><b id="blockName">Block 1 of 6 · front</b></div><div class="gnr"><b id="weaponName">75 mm M3</b></div><span id="turretRead">Turret 000° · Gun +0.0°</span></div>
-  <button id="helpBtn" aria-label="Help">?</button>
-</div>
+<button id="helpBtn" aria-label="Help">?</button>
+<div id="read"></div>
 <div id="ovr" class="handle h cmdr" aria-label="Commander's traverse override"><div class="rate" id="ovrRate">Override</div><div class="knob"></div></div>
 
 <div id="gWin" class="view gnr peri" role="button" aria-label="Switch to the M70 telescope"></div>
 <div id="gScope" class="view gnr peri" role="button" aria-label="Switch to the M70 telescope"></div>
 <div id="gTele" class="view gnr tele" role="button" aria-label="Switch to the periscope"></div>
-<div id="gTag" class="sightTag gnr"></div>
 <div id="gElev" class="handle v gnr" aria-label="Gun elevation"><div class="rate" id="elevRate">+0.0°</div><div class="knob"></div></div>
 <div id="gTrav" class="handle h gnr" aria-label="Turret traverse"><div class="rate" id="travRate">Traverse</div><div class="knob"></div></div>
 <div id="gMid" class="gnr">
   <button id="gWeapon" data-w="main" aria-label="Weapon switch: 75 mm or coax"><span class="lbl t">75 MM</span><span class="nut"></span><span class="lever"></span><span class="lbl b">COAX</span></button>
   <button id="gFire">FIRE</button>
+</div>
+<div id="dWin" class="view drv" aria-hidden="true"></div>
+<div id="dLeft" class="tiller drv" aria-label="Left steering lever: pull down to brake the left track"><div class="rate">L brake</div><div class="knob"></div></div>
+<div id="dRight" class="tiller drv" aria-label="Right steering lever: pull down to brake the right track"><div class="rate">R brake</div><div class="knob"></div></div>
+<div id="dBottom" class="drv">
+  <div id="speedo" class="dial"></div>
+  <div id="gate" role="group" aria-label="Gear shift"></div>
+  <div id="dThrottle" aria-label="Hand throttle"><div class="rate" id="thrRead">Idle</div><div class="knob"></div></div>
+  <div id="tacho" class="dial"></div>
 </div>
 <div id="toast" role="status"></div>
 <div id="stPop" class="pop" hidden>
@@ -147,6 +169,11 @@ body:not([data-station=commander]) .cmdr,body:not([data-station=gunner]) .gnr{di
     <ul>
       <li>Tap a sight to switch between the M4A1 periscope (unity window plus a 1.44× telescope) and the 3× M70 telescope on the gun.</li>
       <li>Left handle: elevation, −10° to +25°. Right handle: traverse. Centre: the 75 mm / coax switch, and fire.</li>
+    </ul>
+    <h3>Driver (controls only, no driving yet)</h3>
+    <ul>
+      <li>The two steering levers sit at the screen edges. Pull one down to brake that track and turn that way. Pull both to stop.</li>
+      <li>Middle: the gear gate (R, N, 1–5), the hand throttle (it stays where you set it), the speedometer and the rev counter.</li>
     </ul>
   </div>
 </div>
