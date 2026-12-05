@@ -201,7 +201,7 @@ function finalDriveProfile() {
  */
 function turretShell() {
   const SEG = 32;
-  const half = 0.95, front = 1.0, rear = 1.22, n = 2.6;
+  const half = 0.95, front = 1.0, rear = 1.08, n = 2.6;
   /** @type {{y:number, inset:number}[]} levels from the ring up to the roof edge */
   const levels = [
     {y:0, inset:0.1}, {y:0.07, inset:0.01}, {y:0.47, inset:0}, {y:0.56, inset:0.05}, {y:0.62, inset:0.13}, {y:0.66, inset:0.26}
@@ -325,7 +325,11 @@ export function buildSherman() {
   hull.add(turret);
   add(turret, turretShell(), M.olive, 0, 0, 0);
   add(turret, new THREE.CylinderGeometry(0.86, 0.86, 0.04, 28), M.oliveDark, 0, 0.0, 0.02);     // turret ring, seen under the recess
-  add(turret, new THREE.CylinderGeometry(0.08, 0.1, 0.12, 10), M.oliveDark, -0.5, 0.7, 0.75);   // radio antenna base
+  // Bustle: overhangs the engine deck at the rear, lower than the roof, with a chamfered top edge.
+  turret.add(profileSlab([[-0.6, 0.1], [-1.3, 0.14], [-1.43, 0.28], [-1.4, 0.48], [-1.27, 0.6], [-0.6, 0.64]], 1.3, M.olive));
+  // Fixed gun shield that the mantlet rocks against, filling the gap to the sloped front face.
+  add(turret, new THREE.BoxGeometry(1.05, 0.62, 0.4), M.olive, 0, 0.33, -0.66);
+  add(turret, new THREE.CylinderGeometry(0.08, 0.1, 0.12, 10), M.oliveDark, -0.45, 0.66, 1.1);  // radio antenna base
   add(turret, new THREE.CylinderGeometry(0.31, 0.31, 0.03, 16), M.oliveDark, -0.4, 0.69, 0.25);  // loader hatch
   for (const s of [-1, 1]) {
     const star = starDecal(0.48);
@@ -353,16 +357,16 @@ export function buildSherman() {
 
   // Gun on its trunnions, behind the M34A1 mantlet.
   const gun = new THREE.Group();
-  gun.position.set(0, 0.33, -0.95);
+  gun.position.set(0, 0.33, -0.86);
   turret.add(gun);
   add(gun, new THREE.BoxGeometry(0.95, 0.58, 0.28), M.olive, 0, 0, -0.12);
   add(gun, new THREE.CylinderGeometry(0.13, 0.15, 0.4, 12).rotateX(Math.PI / 2), M.olive, 0, 0, -0.42);
   // 75 mm M3, L/40, 3.0 m overall. Its muzzle ends level with the hull nose (zero overhang with the turret forward).
   // Tube tapers from about 150 mm across at the mantlet to about 105 mm at the muzzle. No muzzle device.
-  add(gun, new THREE.CylinderGeometry(0.075, 0.052, 1.6, 16).rotateX(Math.PI / 2), M.oliveSmooth, 0, 0, -1.15);
+  add(gun, new THREE.CylinderGeometry(0.075, 0.052, 1.69, 16).rotateX(Math.PI / 2), M.oliveSmooth, 0, 0, -1.195);
   add(gun, new THREE.CylinderGeometry(0.022, 0.022, 0.22, 8).rotateX(Math.PI / 2), M.steel, -0.26, -0.05, -0.36); // coax .30
   add(gun, new THREE.CylinderGeometry(0.03, 0.03, 0.06, 8).rotateX(Math.PI / 2), M.glass, 0.25, 0.08, -0.29);     // telescope port
-  mount(gun, 'gunMuzzle', 0, 0, -1.95, 0, STATION_COLORS.muzzle, mounts, markers);
+  mount(gun, 'gunMuzzle', 0, 0, -2.04, 0, STATION_COLORS.muzzle, mounts, markers);
   mount(gun, 'coaxMuzzle', -0.26, -0.05, -0.48, 0, STATION_COLORS.muzzle, mounts, markers);
   mount(gun, 'gunnerTelescope', 0.25, 0.08, -0.33, 0, STATION_COLORS.gunner, mounts, markers);
 
