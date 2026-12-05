@@ -1,4 +1,4 @@
-// M4A3 Sherman powertrain, straight-line only for now (no steering yet).
+// M4A3 Sherman powertrain. Steering lives in main.js (updateDrive).
 // Ford GAA V8 → dry clutch → 5-speed synchromesh → controlled differential → final drives → sprockets.
 // The clutch slips while it bites, so dropping it in a high gear from rest, or stopping in gear, stalls the engine.
 

@@ -141,8 +141,8 @@ body:not([data-station=commander]) .cmdr,body:not([data-station=gunner]) .gnr,bo
   <button id="gFire">FIRE</button>
 </div>
 <div id="dWin" class="view drv" aria-hidden="true"></div>
-<div id="dLeft" class="tiller drv" aria-label="Left steering lever: pull down to brake the left track"><div class="rate">L brake</div><div class="knob"></div></div>
-<div id="dRight" class="tiller drv" aria-label="Right steering lever: pull down to brake the right track"><div class="rate">R brake</div><div class="knob"></div></div>
+<div id="dLeft" class="tiller drv" aria-label="Left steering lever: pull down to brake the left track"><div class="rate">L steer</div><div class="knob"></div></div>
+<div id="dRight" class="tiller drv" aria-label="Right steering lever: pull down to brake the right track"><div class="rate">R steer</div><div class="knob"></div></div>
 <div id="dThrottle" class="tiller drv" aria-label="Hand throttle: slide up for more revs"><div class="rate" id="thrRead">Idle</div><div class="knob"></div></div>
 <div id="dGauges" class="drv"><div id="speedo" class="dial"></div><div id="tacho" class="dial"></div><div id="fuel" class="dial small"></div><button id="dStart" aria-label="Starter: hold to crank the engine"><span id="startLbl">RUN</span></button></div>
 <div id="dGate" class="drv" role="group" aria-label="Gear lever: drag to a gear and let go. 1 2 4 on top, N in the middle, R 3 5 below"></div>
@@ -180,14 +180,13 @@ body:not([data-station=commander]) .cmdr,body:not([data-station=gunner]) .gnr,bo
       <li>Tap a sight to switch between the M4A1 periscope (unity window plus a 1.44× telescope) and the 3× M70 telescope on the gun.</li>
       <li>Left handle: elevation, −10° to +25°. Right handle: traverse. Centre: the 75 mm / coax switch, and fire.</li>
     </ul>
-    <h3>Driver (forward and back only, no steering yet)</h3>
+    <h3>Driver</h3>
     <ul>
-      <li>The two steering levers sit at the screen edges. Pull one down to brake that track and turn that way. Pull both to stop.</li>
       <li>The brass lever next to the left one is the hand throttle. It stays where you leave it.</li>
       <li>Gears (bottom right) follow the M4 pattern: 1, 2, 4 on top, N across the middle, and R, 3, 5 below. Slide your thumb to a gear and let go. The gear under your thumb shows big above the gate.</li>
       <li>While your thumb is on the gate, the clutch is in. When you let go, it bites back in over about 0.7 s.</li>
       <li>For reverse, rest on R until the ring fills (about 0.8 s), then let go.</li>
-      <li>Pull both steering levers to brake. Steering is not in yet.</li>
+      <li>Pull one lever to turn that way. Full pull is the tightest turn the differential allows (about 9 m radius), and a turn scrubs off some speed. The tank cannot turn on the spot: no movement, no turn. In reverse the nose swings the other way. Pull both to brake.</li>
       <li>The engine starts off. Hold START (red) in N until it catches. Starting off in a high gear, or stopping in gear, stalls it. It will only crank in N.</li>
       <li>Bottom left: speedometer (mph), rev counter, fuel and starter. Top speed is about 26 mph in 5th.</li>
     </ul>

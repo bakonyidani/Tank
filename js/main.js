@@ -22,6 +22,7 @@ const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.get
  * @property {number} x
  * @property {number} z
  * @property {number} heading      degrees, clockwise from north
+ * @property {number} yawRate      degrees per second, + is right
  * @property {number} turretDeg    traverse relative to hull, clockwise
  * @property {number} gunDeg       elevation, + up
  * @property {number} traverseRate current turret speed, deg/s, + clockwise
@@ -64,7 +65,7 @@ const ELEVATE = {maxRate:4, accel:20};   // hand-wheel elevation, deg/s
 /** @type {Game} */
 const game = {
   station:'commander',
-  tank:{x:0, z:0, heading:0, turretDeg:0, gunDeg:0, traverseRate:0, elevateRate:0, speed:0},
+  tank:{x:0, z:0, heading:0, yawRate:0, turretDeg:0, gunDeg:0, traverseRate:0, elevateRate:0, speed:0},
   commander:{block:0},
   gunner:{weapon:'main', sight:'periscope'},
   driver:{gear:'N', throttle:0, clutch:false, leftBrake:0, rightBrake:0, fuel:0.85, starter:false, running:false, rpm:0, speed:0}
@@ -265,6 +266,8 @@ function showToast(msg) {
 $('gFire').addEventListener('click', () => showToast('Firing is not wired up yet'));
 
 /* ---------- driver controls (no driving yet) ---------- */
+/** M4 controlled differential: one lever fully back turns about a fixed ~9.4 m (31 ft) radius. */
+const STEER = {minRadius:9.4, scrub:0.15, lag:0.25};
 const leftLever = createHandle($('dLeft'), 'y', 'pull');
 const rightLever = createHandle($('dRight'), 'y', 'pull');
 const driverCtl = createDriverControls(game.driver, showToast);
@@ -276,10 +279,18 @@ function updateDrive(dt) {
   const dv = game.driver, t = game.tank;
   dv.leftBrake = leftLever.value;
   dv.rightBrake = rightLever.value;
-  // No steering yet: the two levers together are the brakes.
-  const brake = (dv.leftBrake + dv.rightBrake) / 2;
+  // Controlled differential: what both levers pull together is plain braking; the difference
+  // brakes one side of the differential, which slows that track and speeds the other.
+  // Full pull on one lever gives the fixed minimum radius; the steering brakes also scrub speed.
+  const both = Math.min(dv.leftBrake, dv.rightBrake);
+  const steer = dv.rightBrake - dv.leftBrake; // + turns right
+  const brake = both + STEER.scrub * Math.abs(steer);
   const r = stepDrivetrain(engine, {gear:dv.gear, clutch:dv.clutch, throttle:dv.throttle, brake, starter:dv.starter}, t.speed, dt);
   t.speed = r.v;
+  // No neutral steer: with the tank stopped the levers only brake. In reverse the nose swings the other way.
+  const yawTarget = steer * t.speed / STEER.minRadius / D;
+  t.yawRate += (yawTarget - t.yawRate) * Math.min(1, dt / STEER.lag);
+  t.heading = (t.heading + t.yawRate * dt + 360) % 360;
   t.x += Math.sin(t.heading * D) * t.speed * dt;
   t.z -= Math.cos(t.heading * D) * t.speed * dt;
   dv.running = engine.running;
