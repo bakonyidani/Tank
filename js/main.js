@@ -111,7 +111,9 @@ function applyTank(t) {
 
 /** Commander: one wide vision-block slit, centred. @param {number} W @param {number} H @returns {Rect} */
 function blockRect(W, H) {
-  const top = 20, ratio = 3;
+  const ratio = 3;
+  if (full) { const w = Math.min(W, H * ratio), h = Math.round(w / ratio); return {x:Math.round((W - w) / 2), y:Math.round((H - h) / 2), w, h}; }
+  const top = 20;
   const w = Math.round(Math.min(W * 0.7, (H - top - 90) * ratio, 1100));
   const h = Math.round(w / ratio);
   return {x:Math.round((W - w) / 2), y:top, w, h};
@@ -124,7 +126,8 @@ function blockRect(W, H) {
  * @param {number} W @param {number} H @returns {{win:Rect, scope:Rect, tele:Rect}}
  */
 function gunnerRects(W, H) {
-  const x0 = 124, x1 = W - 16, y0 = 54, y1 = H - 78, gap = 14; // clear of the orientation icon, top readout and thumb controls
+  // Normal: clear of the orientation icon and thumb controls. Fullscreen: the whole screen, controls float on top.
+  const x0 = full ? 0 : 124, x1 = full ? W : W - 16, y0 = full ? 0 : 54, y1 = full ? H : H - 78, gap = full ? 6 : 14;
   const aw = x1 - x0, ah = y1 - y0;
   const d = Math.round(Math.min(ah, aw * 0.4));
   const wh = Math.round(d * 0.78);
@@ -145,12 +148,15 @@ function place(el, r) {
 
 /** Driver: wide M6 periscope slit at the top, levers at the edges, gear/throttle/dials along the bottom. @param {number} W @param {number} H @returns {Rect} */
 function driverRect(W, H) {
+  if (full) { const w = Math.min(W, H * 3), h = Math.round(w / 3); return {x:Math.round((W - w) / 2), y:Math.round((H - h) / 2), w, h}; }
   const top = 54, bottom = Math.min(H * 0.25, 100) + 22;
   const w = Math.round(Math.min(W - 2 * 156, (H - top - bottom) * 3)); // clear of the levers and throttle
   const h = Math.round(w / 3);
   return {x:Math.round((W - w) / 2), y:top + Math.round((H - top - bottom - h) / 2), w, h};
 }
 
+/** Fullscreen mode: sights as big as the screen allows, controls overlaid. Double-tap the orientation icon. */
+let full = false;
 let rects = {block:blockRect(1, 1), ...gunnerRects(1, 1), drv:driverRect(1, 1)};
 let m70Fov = M70_FOV; // the part of the M70's field that fits on screen
 let rotateDismissed = false;
@@ -198,8 +204,29 @@ function openStations() {
     `<button data-st="${s.id}" class="${s.id === game.station ? 'on' : ''}" ${s.ready ? '' : 'disabled'}>${s.label}${s.ready ? '' : '<small>coming</small>'}</button>`).join('');
   popup('stPop', true);
 }
-$('orient').addEventListener('click', openStations);
-$('orient').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') openStations(); });
+/** @param {boolean} on */
+function setFull(on) {
+  full = on;
+  document.body.toggleAttribute('data-full', on);
+  layout();
+  showToast(on ? 'Fullscreen: double-tap the icon to go back' : 'Normal view');
+  // Also ask the browser for real fullscreen where it is allowed; inside the Claude app it usually is not.
+  try {
+    if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+    if (!on && document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  } catch { /* not available */ }
+}
+// One tap opens the station picker, a double tap toggles fullscreen. Wait a moment to tell them apart.
+/** @type {number|undefined} */
+let tapTimer;
+$('orient').addEventListener('click', () => {
+  if (tapTimer !== undefined) { clearTimeout(tapTimer); tapTimer = undefined; setFull(!full); return; }
+  tapTimer = window.setTimeout(() => { tapTimer = undefined; openStations(); }, 280);
+});
+$('orient').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') openStations();
+  if (e.key === 'f') setFull(!full);
+});
 $('stList').addEventListener('click', (e) => {
   const b = /** @type {HTMLElement} */ (e.target).closest('button');
   if (!b || /** @type {HTMLButtonElement} */ (b).disabled) return;

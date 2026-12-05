@@ -125,6 +125,13 @@ body[data-station=bowGunner]{background:#14160e}
 #bAim .knob{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#59613a,#2f3420);border:2px solid var(--ink);box-shadow:0 3px 10px rgba(0,0,0,.5);pointer-events:none;z-index:1}
 #bAim .rate{right:0}
 
+/* Fullscreen (double-tap the orientation icon): black surround, sights as big as they go, controls float half see-through. */
+body[data-full]:not([data-station=outside]){background:#000!important}
+body[data-full] #gScope,body[data-full] #gTele{background:radial-gradient(closest-side,transparent 94%,rgba(0,0,0,.9) 96%,#2e3223 97.5%,#454a35 98.6%,#000 100%)}
+body[data-full] #frame,body[data-full] #gWin,body[data-full] #dWin,body[data-full] #bWin{box-shadow:0 0 0 3px #22251a,inset 0 0 22px 6px rgba(0,0,0,.55)}
+body[data-full] :is(.handle,.tiller,.side,#gMid,#dGauges,#dGate,#bFire,#bAim,#orient,#helpBtn){opacity:.5;transition:opacity .15s}
+body[data-full] :is(.handle,.tiller,.side,#gMid,#dGauges,#dGate,#bFire,#bAim,#orient,#helpBtn):active{opacity:.9}
+
 #rotate{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,9,5,.92);padding:24px;text-align:center}
 #rotate[hidden]{display:none}
 #rotate h2{margin:0 0 6px;font-size:30px;line-height:1.05}
@@ -183,6 +190,10 @@ body[data-station=bowGunner]{background:#14160e}
       <li>The horizontal line is the deflection scale. Ticks are every 5 mils, numbered 1–4 for 10–40 mils. Use it to measure a target, and for lead.</li>
       <li>The marks below the centre are range lines: AP on the right, HE on the left, in hundreds of metres. Estimate the range, then put that mark on the target instead of the centre.</li>
       <li>Lead a crossing target by aiming ahead of it. At 1,000 m with AP, a target moving at 20 km/h needs about 10 mils.</li>
+    </ul>
+    <h3>Screen</h3>
+    <ul>
+      <li>Tap the tank icon (top left) to change crew station. Double-tap it for fullscreen: the sights grow as big as the screen allows and the controls float over them, half see-through. Double-tap again to go back.</li>
     </ul>
     <h3>Commander</h3>
     <ul>
