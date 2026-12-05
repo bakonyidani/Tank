@@ -3,12 +3,21 @@
 import * as THREE from 'three';
 
 const FLASH_MAT = new THREE.MeshBasicMaterial({color:0xffd27a, transparent:true, fog:false});
-const SCORCH_MAT = new THREE.MeshBasicMaterial({color:0x1d1a12, transparent:true, opacity:0.75, depthWrite:false});
+// Ground marks draw on top of the ground and grid without flicker, even far away.
+const SCORCH_MAT = new THREE.MeshBasicMaterial({color:0x1d1a12, transparent:true, opacity:0.75, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-4, polygonOffsetUnits:-4});
+const CRATER_MAT = new THREE.MeshLambertMaterial({color:0x2a2418, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-6, polygonOffsetUnits:-6});
+const RIM_MAT = new THREE.MeshLambertMaterial({color:0x3b3224});
+const DUST_MAT = new THREE.MeshLambertMaterial({color:0x8a7a5c, transparent:true, depthWrite:false});
 const FLAME_MAT = new THREE.MeshBasicMaterial({color:0xff8a2a, transparent:true, opacity:0.85, blending:THREE.AdditiveBlending, depthWrite:false, fog:false});
 const FLAME_CORE_MAT = new THREE.MeshBasicMaterial({color:0xffe08a, transparent:true, opacity:0.9, blending:THREE.AdditiveBlending, depthWrite:false, fog:false});
 const PUFF_GEO = new THREE.IcosahedronGeometry(1, 1);
 const FLASH_GEO = new THREE.SphereGeometry(1, 12, 8);
 const SCORCH_GEO = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2);
+const CRATER_GEO = new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2);
+// Thrown-up earth: a low dark mound, so the mark still shows from a low eye at long range.
+const RIM_GEO = new THREE.SphereGeometry(1.4, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2);
+const MAX_CRATERS = 120;  // the oldest goes when there are more
+const DUST_POOL = 48;     // small-arms dust puffs alive at once
 const FLAME_GEO = new THREE.ConeGeometry(0.6, 1.8, 7).translate(0, 0.9, 0);
 const BURST_LIFE = 4;    // s until the dust has gone
 const SCORCH_LIFE = 40;  // s the mark stays on the ground
@@ -52,8 +61,47 @@ export function createFx(scene) {
     muzzleAge = 0;
   }
 
-  /** HE burst: flash, dust thrown up and drifting, a scorch mark if it burst on the ground. @param {number[]} at */
-  function burst(at) {
+  /** @type {THREE.Group[]} */
+  const craters = [];
+  /** Shell hole: a dark pit with a lighter ring of thrown-up earth. Stays (up to MAX_CRATERS). @param {number[]} at @param {number} r metres */
+  function crater(at, r) {
+    const g = new THREE.Group();
+    g.position.set(at[0], 0.02, at[2]);
+    g.rotation.y = Math.random() * Math.PI;
+    const pit = new THREE.Mesh(CRATER_GEO, CRATER_MAT);
+    pit.scale.setScalar(r);
+    const rim = new THREE.Mesh(RIM_GEO, RIM_MAT);
+    rim.scale.set(r, 0.45, r);
+    pit.position.y = 0.64 * r;
+    g.add(rim, pit);
+    scene.add(g);
+    craters.push(g);
+    if (craters.length > MAX_CRATERS) scene.remove(/** @type {THREE.Group} */ (craters.shift()));
+  }
+
+  /** Small-arms strike: one quick puff of dust from a fixed pool, so a long burst costs nothing new. */
+  const dust = Array.from({length:DUST_POOL}, () => {
+    const m = new THREE.Mesh(PUFF_GEO, DUST_MAT.clone());
+    m.visible = false;
+    scene.add(m);
+    return {m, age:1, life:1};
+  });
+  let dustNext = 0;
+  /** @param {number[]} at */
+  function puff(at) {
+    const d = dust[dustNext];
+    dustNext = (dustNext + 1) % DUST_POOL;
+    d.m.position.set(at[0], Math.max(0.2, at[1]), at[2]);
+    d.age = 0;
+    d.life = 0.9 + Math.random() * 0.5;
+    d.m.visible = true;
+  }
+
+  /**
+   * Shell burst: flash, dust thrown up and drifting, and a crater if it burst on the ground.
+   * @param {number[]} at @param {number} [size] 1 = 75 mm HE, smaller for AP
+   */
+  function burst(at, size = 1) {
     const g = new THREE.Group();
     g.position.set(at[0], at[1], at[2]);
     const flash = new THREE.Mesh(FLASH_GEO, FLASH_MAT.clone());
@@ -74,11 +122,13 @@ export function createFx(scene) {
     }
     const scorch = new THREE.Mesh(SCORCH_GEO, SCORCH_MAT.clone());
     scorch.position.y = 0.03 - at[1];
-    scorch.scale.setScalar(2.2);
+    scorch.scale.setScalar(3.5);
     scorch.visible = at[1] < 0.5;
     g.add(scorch);
+    g.scale.setScalar(Math.max(0.35, size));
     scene.add(g);
     bursts.push({g, flash, puffs, drift, scorch, age:0});
+    if (at[1] < 0.5) crater(at, 0.9 * size + 0.3);
   }
 
   /** A burning wreck: flickering flames and a rising smoke column. @param {number[]} at @param {number} size metres across */
@@ -133,6 +183,16 @@ export function createFx(scene) {
       }
     }
 
+    for (const d of dust) {
+      if (!d.m.visible) continue;
+      d.age += dt;
+      const k = d.age / d.life;
+      if (k >= 1) { d.m.visible = false; continue; }
+      d.m.position.y += 1.2 * dt;
+      d.m.scale.setScalar(0.4 + 1.4 * Math.sqrt(k));
+      /** @type {THREE.MeshLambertMaterial} */ (d.m.material).opacity = 0.8 * (1 - k);
+    }
+
     for (const f of fires) {
       f.age += dt;
       const flaming = f.age < FLAME_LIFE;
@@ -178,5 +238,5 @@ export function createFx(scene) {
     }
   }
 
-  return {muzzleFlash, burst, fire, update};
+  return {muzzleFlash, burst, puff, fire, update};
 }

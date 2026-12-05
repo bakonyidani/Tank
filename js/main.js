@@ -10,7 +10,9 @@ import {buildReticle} from './reticle.js';
 import {createDriverControls} from './driver.js';
 import {createEngine, stepDrivetrain, rpmOf} from './drivetrain.js';
 import {createBowControls} from './bowgunner.js';
-import {ROUNDS} from './ballistics.js';
+import {ROUNDS, MG_ROUNDS} from './ballistics.js';
+import {createLoader, orderLoad, stepLoader, safetyOn, fireBreech, setLoadout} from './loader.js';
+import {createMg, stepMg} from './mg.js';
 import {createShots} from './shots.js';
 import {createFx} from './fx.js';
 import {createHullMotion, stepHull, recoil} from './hullmotion.js';
@@ -163,18 +165,26 @@ function driverRect(W, H) {
 
 /** Fullscreen mode: sights as big as the screen allows, controls overlaid. Double-tap the orientation icon. */
 let full = false;
-let rects = {block:blockRect(1, 1), ...gunnerRects(1, 1), drv:driverRect(1, 1)};
+/** Bow gunner: the same M6 periscope, high and wide; only the aim pad sits below it. @param {number} W @param {number} H @returns {Rect} */
+function bowRect(W, H) {
+  if (full) return driverRect(W, H);
+  const top = 16, bottom = 148;
+  const w = Math.round(Math.min(W - 2 * 130, (H - top - bottom) * 3));
+  return {x:Math.round((W - w) / 2), y:top, w, h:Math.round(w / 3)};
+}
+
+let rects = {block:blockRect(1, 1), ...gunnerRects(1, 1), drv:driverRect(1, 1), bow:bowRect(1, 1)};
 let m70Fov = M70_FOV; // the part of the M70's field that fits on screen
 let rotateDismissed = false;
 function layout() {
   const W = window.innerWidth, H = window.innerHeight;
   renderer.setSize(W, H, false);
-  rects = {block:blockRect(W, H), ...gunnerRects(W, H), drv:driverRect(W, H)};
+  rects = {block:blockRect(W, H), ...gunnerRects(W, H), drv:driverRect(W, H), bow:bowRect(W, H)};
   const pxPerDeg38 = rects.scope.w / TELESCOPE_FOV;
   m70Fov = Math.min(M70_FOV, rects.tele.w / (pxPerDeg38 * MAG.m70 / MAG.m38));
   $('gTele').innerHTML = buildReticle(m70Fov);
   place($('dWin'), rects.drv);
-  place($('bWin'), rects.drv); // same M6 periscope, same place on screen
+  place($('bWin'), rects.bow);
   place($('frame'), rects.block);
   place($('gWin'), rects.win);
   place($('gScope'), rects.scope);
@@ -281,11 +291,12 @@ const gunElevate = createHandle($('gElev'), 'y');
 $('gScope').insertAdjacentHTML('beforeend', buildReticle(TELESCOPE_FOV));
 
 function renderWeapon() {
-  $('gWeapon').dataset.w = game.gunner.weapon;
+  $('gWeapon').dataset.pos = game.gunner.weapon === 'main' ? 't' : 'b';
 }
 $('gWeapon').addEventListener('click', () => {
   game.gunner.weapon = game.gunner.weapon === 'main' ? 'coax' : 'main';
   renderWeapon();
+renderLoad();
 });
 
 /* Tap a sight to move your eye to the other one. */
@@ -308,49 +319,136 @@ function showToast(msg, ms = 1800) {
   toastTimer = window.setTimeout(() => t.classList.remove('show'), ms);
 }
 
-/* ---------- main gun ---------- */
-// For now the gun is always loaded with HE. The firing vector comes straight from the muzzle's
-// world orientation, so hull heading (and later hull tilt on terrain), turret traverse and gun
-// elevation are all in it. The tank's own motion is added to the shell's.
+/* ---------- guns ---------- */
+// The firing vector comes straight from each muzzle's world orientation, so hull heading and tilt
+// (rocking now, terrain later), turret traverse and gun elevation are all in it. The tank's own motion is
+// added to the round's.
 const fx = createFx(world.scene);
-/** A 75 mm HE burst within this distance (m) of a soft-skinned truck wrecks it. Hard targets shrug HE off. */
-const HE_BLAST = 6;
+/** Blast radius (m) against the soft trucks. HE: a 75 mm burst this close wrecks one. AP: only its small filler. */
+const BLAST = {he:6, ap:1.5};
 const hitLocal = new THREE.Vector3(), wreckCentre = new THREE.Vector3();
-const shots = createShots(world.targets, (hit) => {
-  fx.burst(hit.point);
+
+/** Wreck a target and set it burning. @param {import('./world.js').Target} t */
+function destroy(t) {
+  wreck(t);
+  t.box.getCenter(wreckCentre).applyMatrix4(t.group.matrixWorld);
+  fx.fire([wreckCentre.x, t.kind === 'tank' ? 1.6 : 0.8, wreckCentre.z], t.kind === 'tank' ? 4 : 3);
+}
+
+/** @param {import('./shots.js').Impact} hit */
+function onImpact(hit) {
+  const id = hit.round.id;
+  if (id === 'ball' || id === 'tracer') { fx.puff(hit.point); return; } // small arms: a puff of dust, nothing breaks
+  fx.burst(hit.point, id === 'he' ? 1 : 0.35);
   /** @type {string[]} */
   const said = [];
-  if (hit.target) said.push(`hit the ${hit.target.kind} at ${hit.target.dist} m`);
-  if (hit.round.id === 'he') {
-    for (const t of world.targets) {
-      if (t.kind !== 'truck' || !t.alive) continue;
-      const d = t.box.distanceToPoint(hitLocal.fromArray(hit.point).applyMatrix4(t.inv));
-      if (d > HE_BLAST) continue;
-      wreck(t);
-      t.box.getCenter(wreckCentre).applyMatrix4(t.group.matrixWorld);
-      fx.fire([wreckCentre.x, 0.8, wreckCentre.z], 3);
-      said.push(`truck at ${t.dist} m destroyed${d >= 0.5 ? ` (burst ${d.toFixed(1)} m away)` : ''}`);
-    }
-    if (hit.target?.kind === 'tank') said.push('HE does nothing to armour');
+  const tg = hit.target;
+  if (tg) said.push(`hit the ${tg.kind} at ${tg.dist} m`);
+  // AP: a direct hit kills a tank (the range hulks are thin enough for the M61 at any range here) or a truck.
+  if (id === 'ap' && tg?.alive) { destroy(tg); said.push(`${tg.kind} destroyed`); }
+  if (id === 'he' && tg?.kind === 'tank') said.push('HE does nothing to armour');
+  const r = id === 'ap' ? BLAST.ap : BLAST.he;
+  for (const t of world.targets) {
+    if (t.kind !== 'truck' || !t.alive) continue;
+    const d = t.box.distanceToPoint(hitLocal.fromArray(hit.point).applyMatrix4(t.inv));
+    if (d > r) continue;
+    destroy(t);
+    said.push(`truck at ${t.dist} m destroyed${d >= 0.5 ? ` (burst ${d.toFixed(1)} m away)` : ''}`);
   }
   const head = `${hit.round.name}: ${Math.round(hit.range)} m · ${hit.t.toFixed(2)} s · ${Math.round(hit.v)} m/s`;
   showToast(said.length ? `${head} · ${said.join(' · ')}` : head, said.length ? 5000 : 4000);
-});
+}
+const shots = createShots(world.scene, world.targets, onImpact);
+
 const muzzlePos = new THREE.Vector3(), muzzleDir = new THREE.Vector3(), muzzleQuat = new THREE.Quaternion();
-function fireMainGun() {
-  if (game.gunner.weapon !== 'main') { showToast('Coax is not in yet'); return; }
-  const round = ROUNDS.he;
-  const m = rig.mounts.gunMuzzle;
+/**
+ * Send a round out of a muzzle, with an optional small spread (radians, right and up).
+ * @param {import('./ballistics.js').Round} round @param {string} mountName @param {number} [sx] @param {number} [sy]
+ */
+function launch(round, mountName, sx = 0, sy = 0) {
+  const m = rig.mounts[mountName];
   m.getWorldPosition(muzzlePos);
   m.getWorldQuaternion(muzzleQuat);
-  muzzleDir.set(0, 0, -1).applyQuaternion(muzzleQuat);
+  muzzleDir.set(sx, sy, -1).normalize().applyQuaternion(muzzleQuat);
   const t = game.tank;
   const tv = [Math.sin(t.heading * D) * t.speed, 0, -Math.cos(t.heading * D) * t.speed];
   shots.fire(round, muzzlePos.toArray(), [0, 1, 2].map((i) => muzzleDir.getComponent(i) * round.v0 + tv[i]));
-  fx.muzzleFlash(muzzlePos.toArray());
-  recoil(hull, t.turretDeg);
 }
-$('gFire').addEventListener('click', fireMainGun);
+
+/* Loader and main gun. Starts unloaded with the safety off, half AP and half HE. */
+const loader = createLoader(0.5);
+function fireMainGun() {
+  if (safetyOn(loader)) { showToast('Loading: the loader has the safety on'); return; }
+  const r = fireBreech(loader);
+  if (!r) { showToast('Not loaded'); return; }
+  launch(ROUNDS[r], 'gunMuzzle');
+  fx.muzzleFlash(muzzlePos.toArray());
+  recoil(hull, game.tank.turretDeg);
+}
+
+/* Machine guns: the coax fires while the gunner holds FIRE with the switch on COAX; the bow gun while its pad is held. */
+const coax = createMg(), bowMg = createMg();
+let coaxTrigger = false;
+const mgAmmo = () => loader.mg > 0;
+/** @param {string} mountName */
+const mgShoot = (mountName) => (/** @type {boolean} */ tracer, /** @type {number} */ sx, /** @type {number} */ sy) => {
+  loader.mg--;
+  launch(tracer ? MG_ROUNDS.tracer : MG_ROUNDS.ball, mountName, sx, sy);
+};
+const coaxShoot = mgShoot('coaxMuzzle'), bowShoot = mgShoot('bowMgMuzzle');
+/** @param {number} dt */
+function updateGuns(dt) {
+  if (stepLoader(loader, dt) && game.station === 'gunner') showToast(`${loader.breech?.toUpperCase()} up`);
+  stepMg(coax, coaxTrigger && game.gunner.weapon === 'coax', dt, mgAmmo, coaxShoot);
+  stepMg(bowMg, game.bowGunner.firing, dt, mgAmmo, bowShoot);
+}
+
+const fireBtn = $('gFire');
+fireBtn.addEventListener('pointerdown', (e) => {
+  fireBtn.setPointerCapture(e.pointerId);
+  fireBtn.classList.add('on');
+  if (game.gunner.weapon === 'main') fireMainGun(); else coaxTrigger = true;
+});
+for (const ev of ['pointerup', 'pointercancel']) fireBtn.addEventListener(ev, () => { coaxTrigger = false; fireBtn.classList.remove('on'); });
+
+/* Commander's loading orders. */
+function renderLoad() {
+  $('cSel').dataset.pos = loader.select === 'ap' ? 't' : 'b';
+  $('cAuto').setAttribute('aria-pressed', String(loader.auto));
+}
+$('cSel').addEventListener('click', () => { loader.select = loader.select === 'ap' ? 'he' : 'ap'; renderLoad(); });
+$('cAuto').addEventListener('click', () => {
+  loader.auto = !loader.auto;
+  renderLoad();
+  if (loader.auto && !loader.breech && !loader.loading) orderLoad(loader); // AUTO also starts a load if the gun is empty
+});
+$('cLoadBtn').addEventListener('click', () => { const why = orderLoad(loader); if (why) showToast(why); });
+$('cOut').addEventListener('click', () => { /** @type {HTMLInputElement} */ ($('loadAp')).value = String(loader.ammo.ap); splitLabel(); popup('loadPop', true); });
+function splitLabel() {
+  const ap = Number(/** @type {HTMLInputElement} */ ($('loadAp')).value);
+  $('loadSplit').textContent = `AP ${ap} · HE ${104 - ap}`;
+}
+$('loadAp').addEventListener('input', splitLabel);
+$('loadApply').addEventListener('click', () => {
+  setLoadout(loader, Number(/** @type {HTMLInputElement} */ ($('loadAp')).value));
+  popup('loadPop', false);
+  showToast('Restocked');
+});
+
+/** Ammo counts, loader state and the gunner's ready light. */
+function updateLoadHud() {
+  const l = loader;
+  const set = (/** @type {string} */ id, /** @type {string} */ v) => { if ($(id).textContent !== v) $(id).textContent = v; };
+  set('nAp', String(l.ammo.ap));
+  set('nHe', String(l.ammo.he));
+  set('nMg', String(l.mg));
+  const state = l.loading ? `Loading ${l.loading.type.toUpperCase()} ${Math.ceil(l.loading.left)}s` : l.breech ? `${l.breech.toUpperCase()} up` : 'Empty';
+  set('cState', state);
+  const lamp = $('gLamp');
+  const s = l.loading ? 'loading' : l.breech ? 'ready' : 'empty';
+  if (lamp.dataset.s !== s) lamp.dataset.s = s;
+  set('gLampLbl', l.breech ? l.breech.toUpperCase() : l.loading ? 'LOADING' : 'EMPTY');
+}
 
 /* ---------- driver controls (no driving yet) ---------- */
 /** M4 controlled differential: one lever fully back turns about a fixed ~9.4 m (31 ft) radius. */
@@ -403,13 +501,13 @@ function updateDriverControls() {
 const keys = new Set();
 window.addEventListener('keydown', (e) => {
   keys.add(e.key.toLowerCase());
-  if (game.station === 'gunner' && e.key === ' ' && !e.repeat) fireMainGun();
+  if (game.station === 'gunner' && e.key === ' ' && !e.repeat) { if (game.gunner.weapon === 'main') fireMainGun(); else coaxTrigger = true; }
   if (game.station === 'commander') {
     if (e.key === 'ArrowLeft' || e.key === ',' || e.key === '<') stepBlock(-1);
     if (e.key === 'ArrowRight' || e.key === '.' || e.key === '>') stepBlock(1);
   }
 });
-window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+window.addEventListener('keyup', (e) => { keys.delete(e.key.toLowerCase()); if (e.key === ' ') coaxTrigger = false; });
 /** @param {string} neg @param {string} pos */
 const keyAxis = (neg, pos) => (pos.split('').some((k) => keys.has(k)) ? 1 : 0) - (neg.split('').some((k) => keys.has(k)) ? 1 : 0);
 
@@ -423,7 +521,8 @@ function updateTurret(dt) {
   // Traverse: the commander's override wins whenever it is deflected.
   const cmd = cmdTraverse.pointer != null ? cmdTraverse.value : st === 'commander' ? keyAxis('qa', 'ed') : 0;
   const gnr = gunTraverse.pointer != null ? gunTraverse.value : st === 'gunner' ? keyAxis('qa', 'ed') : 0;
-  const trav = cmd !== 0 ? cmd : gnr;
+  // Power traverse is dead while the loader holds the safety.
+  const trav = safetyOn(loader) ? 0 : cmd !== 0 ? cmd : gnr;
   t.traverseRate = approach(t.traverseRate, curve(trav, 1.6) * TRAVERSE.maxRate, TRAVERSE.accel, dt);
   t.turretDeg = ((t.turretDeg + t.traverseRate * dt + 540) % 360) - 180;
 
@@ -447,8 +546,11 @@ function updateHud() {
   const t = game.tank, c = game.commander;
   const st = game.station;
   updateOrientation(icon, t.turretDeg, st === 'commander' ? c.block : null);
-  $('ovrRate').textContent = Math.abs(t.traverseRate) < 0.05 ? 'Override' : `${Math.abs(t.traverseRate).toFixed(0)}°/s ${t.traverseRate > 0 ? '▶' : '◀'}`;
-  $('travRate').textContent = Math.abs(t.traverseRate) < 0.05 ? 'Traverse' : `${Math.abs(t.traverseRate).toFixed(0)}°/s ${t.traverseRate > 0 ? '▶' : '◀'}`;
+  const locked = safetyOn(loader);
+  const rate = Math.abs(t.traverseRate) < 0.05 ? '' : `${Math.abs(t.traverseRate).toFixed(0)}°/s ${t.traverseRate > 0 ? '▶' : '◀'}`;
+  $('ovrRate').textContent = locked ? 'Locked: loading' : rate || 'Override';
+  $('travRate').textContent = locked ? 'Locked: loading' : rate || 'Traverse';
+  updateLoadHud();
   $('elevRate').textContent = fmtEl(t.gunDeg);
 }
 
@@ -483,6 +585,7 @@ function frame(now) {
   updateTurret(dt);
   updateDrive(dt);
   applyTank(game.tank);
+  updateGuns(dt);
   shots.update(dt);
   fx.update(dt);
   renderer.setScissorTest(false);
@@ -506,7 +609,7 @@ function frame(now) {
     renderView('driver', rects.drv, DRIVER_HFOV, -2);
     updateDriverControls();
   } else if (game.station === 'bowGunner') {
-    renderView('bowGunner', rects.drv, DRIVER_HFOV, -2); // fixed forward; the gun moves, the periscope does not
+    renderView('bowGunner', rects.bow, DRIVER_HFOV, -2); // fixed forward; the gun moves, the periscope does not
     bowCtl.update();
   } else {
     followTank(false);

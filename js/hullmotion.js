@@ -21,10 +21,10 @@
 const PITCH = {hz:1.1, zeta:0.14};
 const ROLL = {hz:1.5, zeta:0.18};
 const HEAVE = {hz:1.7, zeta:0.3};
-const SQUAT = 0.45;      // degrees of pitch per m/s² of acceleration
-const BUMP_PITCH = 1.3;  // degrees at full bounce
-const BUMP_ROLL = 0.8;
-const BUMP_HEAVE = 0.035;
+const SQUAT = 0.7;       // degrees of pitch per m/s² of acceleration: squats pulling away, dives hard when braking
+const BUMP_PITCH = 0.55; // degrees at full bounce on this flat field; rougher terrain will add its own
+const BUMP_ROLL = 0.35;
+const BUMP_HEAVE = 0.015;
 const RECOIL_KICK = 9;   // deg/s added along the line of fire when the 75 mm fires
 const STAB = {share:0.6, lag:0.2}; // stabilizer takes out 60% of the hull's pitch at the gun, about 0.2 s late
 
@@ -50,7 +50,7 @@ function spring(x, v, target, k, dt) {
  */
 export function stepHull(m, speed, accel, turretDeg, dt) {
   m.dist += Math.abs(speed) * dt;
-  m.accel += (accel - m.accel) * Math.min(1, dt / 0.15);
+  m.accel += (accel - m.accel) * Math.min(1, dt / 0.05); // quick, so a sharp stop snaps the nose down and back
   const rough = Math.min(1, Math.abs(speed) / 4); // bumps build up with speed, nothing standing still
   const tPitch = m.accel * SQUAT + rough * BUMP_PITCH * ground(m.dist, 0.3);
   const tRoll = rough * BUMP_ROLL * ground(m.dist * 1.3, 5.1);

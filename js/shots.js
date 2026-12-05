@@ -36,13 +36,35 @@ function firstHit(targets, p0, p1) {
   return best;
 }
 
+const MAX_TRACERS = 128;
+
 /**
+ * @param {THREE.Scene} scene
  * @param {import('./world.js').Target[]} targets
  * @param {(hit:Impact) => void} onImpact
  */
-export function createShots(targets, onImpact) {
+export function createShots(scene, targets, onImpact) {
   /** @type {{shot:import('./ballistics.js').Shot, from:number[], left:number}[]} */
   const flying = [];
+
+  // Tracers: bright dots a fixed number of pixels across, so they read at any range and in every sight.
+  const tracerPos = new Float32Array(MAX_TRACERS * 3);
+  const tracerGeo = new THREE.BufferGeometry();
+  tracerGeo.setAttribute('position', new THREE.BufferAttribute(tracerPos, 3));
+  const tracers = new THREE.Points(tracerGeo, new THREE.PointsMaterial({color:0xff5a2a, size:4, sizeAttenuation:false, fog:false, depthWrite:false}));
+  tracers.frustumCulled = false;
+  scene.add(tracers);
+  function drawTracers() {
+    let n = 0;
+    for (const f of flying) {
+      const s = f.shot;
+      if (n >= MAX_TRACERS || !s.round.trace || s.t > s.round.trace || s.t < 0.03) continue; // lights a moment after the muzzle
+      tracerPos.set(s.p, n * 3);
+      n++;
+    }
+    tracerGeo.setDrawRange(0, n);
+    /** @type {THREE.BufferAttribute} */ (tracerGeo.getAttribute('position')).needsUpdate = true;
+  }
 
   /**
    * Fire a round from a muzzle position along a velocity (world, m/s, already including the tank's own motion).
@@ -80,6 +102,7 @@ export function createShots(targets, onImpact) {
       onImpact({round:s.round, point:s.p.slice(), t:s.t, v:Math.hypot(s.v[0], s.v[1], s.v[2]),
         range:Math.hypot(s.p[0] - f.from[0], s.p[2] - f.from[2]), target:hitTarget});
     }
+    drawTracers();
   }
 
   return {fire, update};

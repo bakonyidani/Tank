@@ -68,14 +68,14 @@ body[data-station=gunner],body[data-station=driver]{background:#14160e}
 #gScope .ret{position:absolute;inset:0;width:100%;height:100%}
 #gScope .ret text{paint-order:stroke;stroke:rgba(220,225,200,.35);stroke-width:.4px}
 #gMid{position:fixed;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center}
-#gWeapon{position:relative;width:74px;height:62px;border:0;border-radius:8px;background:linear-gradient(#2b2f22,#1a1d12);box-shadow:inset 0 0 0 1px rgba(230,235,210,.2),0 3px 8px rgba(0,0,0,.5);cursor:pointer;padding:0}
-#gWeapon .lbl{position:absolute;left:0;right:0;font:700 11px/1 "Saira Condensed",sans-serif;letter-spacing:.06em;color:rgba(230,235,210,.45);text-align:center}
-#gWeapon .t{top:5px}#gWeapon .b{bottom:5px}
-#gWeapon[data-w=main] .t,#gWeapon[data-w=coax] .b{color:var(--amber)}
-#gWeapon .nut{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#e9ecef,#7a7f85 60%,#3d4146);box-shadow:0 0 0 3px #50555b,0 1px 3px rgba(0,0,0,.6)}
-#gWeapon .lever{position:absolute;left:50%;top:50%;width:7px;height:20px;margin-left:-3.5px;border-radius:4px;background:linear-gradient(90deg,#8d9298,#f2f4f6 45%,#9aa0a6);transform-origin:50% 0;transform:rotate(180deg);transition:transform .12s cubic-bezier(.5,1.8,.6,1)}
-#gWeapon .lever::after{content:"";position:absolute;left:50%;bottom:-4px;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#9aa0a6)}
-#gWeapon[data-w=coax] .lever{transform:rotate(0deg)}
+.toggle{position:relative;width:74px;height:62px;border:0;border-radius:8px;background:linear-gradient(#2b2f22,#1a1d12);box-shadow:inset 0 0 0 1px rgba(230,235,210,.2),0 3px 8px rgba(0,0,0,.5);cursor:pointer;padding:0}
+.toggle .lbl{position:absolute;left:0;right:0;font:700 11px/1 "Saira Condensed",sans-serif;letter-spacing:.06em;color:rgba(230,235,210,.45);text-align:center}
+.toggle .t{top:5px}.toggle .b{bottom:5px}
+.toggle[data-pos=t] .t,.toggle[data-pos=b] .b{color:var(--amber)}
+.toggle .nut{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#e9ecef,#7a7f85 60%,#3d4146);box-shadow:0 0 0 3px #50555b,0 1px 3px rgba(0,0,0,.6)}
+.toggle .lever{position:absolute;left:50%;top:50%;width:7px;height:20px;margin-left:-3.5px;border-radius:4px;background:linear-gradient(90deg,#8d9298,#f2f4f6 45%,#9aa0a6);transform-origin:50% 0;transform:rotate(180deg);transition:transform .12s cubic-bezier(.5,1.8,.6,1)}
+.toggle .lever::after{content:"";position:absolute;left:50%;bottom:-4px;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#9aa0a6)}
+.toggle[data-pos=b] .lever{transform:rotate(0deg)}
 #gTele .ret{position:absolute;inset:0;width:100%;height:100%}
 #gTele .ret text{paint-order:stroke;stroke:rgba(220,225,200,.35);stroke-width:.4px}
 .gnr.view{pointer-events:auto;cursor:pointer}
@@ -116,9 +116,7 @@ body:not([data-station=commander]) .cmdr,body:not([data-station=gunner]) .gnr,bo
 /* Bow gunner: periscope like the driver's, fire button for the left thumb, aim pad for the right. */
 body[data-station=bowGunner]{background:#14160e}
 #bWin{border-radius:4px;box-shadow:0 0 0 8px #22251a,0 0 0 10px #0a0b07,0 8px 30px 10px rgba(0,0,0,.6),inset 0 0 22px 6px rgba(0,0,0,.55);background:linear-gradient(180deg,rgba(70,110,90,.08),rgba(20,50,40,.2))}
-#bFire{position:fixed;left:max(18px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));width:min(30vh,110px);height:min(30vh,110px);border-radius:50%;border:2px solid #f0d6c8;background:radial-gradient(circle at 40% 35%,#c4422f,#7a1f14);color:#fff;font:700 18px/1 "Saira Condensed",sans-serif;cursor:pointer;touch-action:none;box-shadow:0 3px 10px rgba(0,0,0,.5)}
-#bFire.on{transform:scale(.94);background:radial-gradient(circle at 40% 35%,#ff6a3a,#a8301c);box-shadow:0 0 0 6px rgba(255,120,60,.35)}
-#bAim{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:min(52vh,200px);height:min(40vh,150px);border-radius:18px;background:var(--panel);border:1px solid rgba(230,235,210,.3);touch-action:none;cursor:grab}
+#bAim{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:min(52vh,200px);height:min(32vh,122px);border-radius:18px;background:var(--panel);border:1px solid rgba(230,235,210,.3);touch-action:none;cursor:grab}
 #bAim.on{border-color:var(--amber)}
 #bAim::before{content:"";position:absolute;left:30px;right:30px;top:50%;border-top:1px dashed rgba(230,235,210,.2)}
 #bAim::after{content:"";position:absolute;top:30px;bottom:30px;left:50%;border-left:1px dashed rgba(230,235,210,.2)}
@@ -129,8 +127,31 @@ body[data-station=bowGunner]{background:#14160e}
 body[data-full]:not([data-station=outside]){background:#000!important}
 body[data-full] #gScope,body[data-full] #gTele{background:radial-gradient(closest-side,transparent 94%,rgba(0,0,0,.9) 96%,#2e3223 97.5%,#454a35 98.6%,#000 100%)}
 body[data-full] #frame,body[data-full] #gWin,body[data-full] #dWin,body[data-full] #bWin{box-shadow:0 0 0 3px #22251a,inset 0 0 22px 6px rgba(0,0,0,.55)}
-body[data-full] :is(.handle,.tiller,.side,#gMid,#dGauges,#dGate,#bFire,#bAim,#orient,#helpBtn){opacity:.5;transition:opacity .15s}
-body[data-full] :is(.handle,.tiller,.side,#gMid,#dGauges,#dGate,#bFire,#bAim,#orient,#helpBtn):active{opacity:.9}
+body[data-full] :is(.handle,.tiller,.side,#gMid,#dGauges,#dGate,#cLoad,#bAim,#orient,#helpBtn){opacity:.5;transition:opacity .15s}
+body[data-full] :is(.handle,.tiller,.side,#gMid,#dGauges,#dGate,#cLoad,#bAim,#orient,#helpBtn):active{opacity:.9}
+
+/* Commander's loading orders, bottom left (left thumb): round switch, LOAD, AUTO, what is left. */
+#cLoad{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));display:flex;gap:8px;align-items:flex-end}
+#cLoad .col{display:flex;flex-direction:column;gap:6px}
+#cLoadBtn,#cAuto,#cOut,.btn{min-width:62px;min-height:30px;border-radius:8px;border:1px solid rgba(230,235,210,.3);background:var(--panel);color:var(--ink);font:700 14px/1 "Saira Condensed",sans-serif;cursor:pointer}
+#cLoadBtn{min-height:38px;background:linear-gradient(#4a4f36,#2c301f)}
+#cLoadBtn:active{background:rgba(255,178,62,.3)}
+#cAuto[aria-pressed=true]{background:rgba(255,178,62,.25);border-color:var(--amber);color:var(--amber)}
+#cOut{min-width:34px;font-size:16px}
+#cAmmo{background:var(--panel);border-radius:8px;padding:4px 8px;font-size:13px;line-height:1.25;color:var(--dim);min-width:64px}
+#cAmmo b{color:var(--ink);display:inline-block;width:22px}
+#cState{color:var(--amber);font-weight:600}
+.btn{padding:0 14px;min-height:40px}
+#loadAp{width:min(60vw,320px);vertical-align:middle;accent-color:#ffb23e}
+/* Gunner's ready light: in place of the loader shouting "Up!". Off empty, blinking amber loading, green loaded. */
+#gLamp{display:flex;flex-direction:column;align-items:center;gap:3px;font:700 12px/1 "Saira Condensed",sans-serif;color:var(--dim);min-width:42px}
+#gLamp .lamp{width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#3a3a32,#16160f);box-shadow:0 0 0 2px #50555b}
+#gLamp[data-s=loading] .lamp{background:radial-gradient(circle at 40% 35%,#ffd27a,#b0700c);animation:blinkL .5s steps(2) infinite}
+#gLamp[data-s=ready] .lamp{background:radial-gradient(circle at 40% 35%,#b9ff9a,#2f9a1c);box-shadow:0 0 0 2px #50555b,0 0 12px 3px rgba(120,255,90,.55)}
+#gLamp[data-s=ready]{color:#b9ff9a}
+@keyframes blinkL{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){#gLamp[data-s=loading] .lamp{animation:none}}
+#gFire.on{transform:scale(.95);box-shadow:0 0 0 5px rgba(255,120,60,.35)}
 
 #rotate{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,9,5,.92);padding:24px;text-align:center}
 #rotate[hidden]{display:none}
@@ -148,6 +169,12 @@ body[data-full] :is(.handle,.tiller,.side,#gMid,#dGauges,#dGate,#bFire,#bAim,#or
 <button id="next" class="side cmdr" aria-label="Vision block to the right">&rsaquo;</button>
 <div id="orient" role="button" tabindex="0" aria-haspopup="dialog" aria-label="Crew station: tap to switch"></div>
 <button id="helpBtn" aria-label="Help">?</button>
+<div id="cLoad" class="cmdr" role="group" aria-label="Loading orders">
+  <button id="cSel" class="toggle" data-pos="b" aria-label="Next round: AP or HE"><span class="lbl t">AP</span><span class="nut"></span><span class="lever"></span><span class="lbl b">HE</span></button>
+  <div class="col"><button id="cLoadBtn">LOAD</button><button id="cAuto" aria-pressed="false">AUTO</button></div>
+  <div id="cAmmo"><div><b>AP</b> <span id="nAp">52</span></div><div><b>HE</b> <span id="nHe">52</span></div><div><b>.30</b> <span id="nMg">6250</span></div><div id="cState">Empty</div></div>
+  <button id="cOut" aria-label="Loadout">⚙</button>
+</div>
 <div id="ovr" class="handle h cmdr" aria-label="Commander's traverse override"><div class="rate" id="ovrRate">Override</div><div class="knob"></div></div>
 
 <div id="gWin" class="view gnr peri" role="button" aria-label="Switch to the M70 telescope"></div>
@@ -156,8 +183,9 @@ body[data-full] :is(.handle,.tiller,.side,#gMid,#dGauges,#dGate,#bFire,#bAim,#or
 <div id="gElev" class="handle v gnr" aria-label="Gun elevation"><div class="rate" id="elevRate">+0.0°</div><div class="knob"></div></div>
 <div id="gTrav" class="handle h gnr" aria-label="Turret traverse"><div class="rate" id="travRate">Traverse</div><div class="knob"></div></div>
 <div id="gMid" class="gnr">
-  <button id="gWeapon" data-w="main" aria-label="Weapon switch: 75 mm or coax"><span class="lbl t">75 MM</span><span class="nut"></span><span class="lever"></span><span class="lbl b">COAX</span></button>
+  <button id="gWeapon" class="toggle" data-pos="t" aria-label="Weapon switch: 75 mm or coax"><span class="lbl t">75 MM</span><span class="nut"></span><span class="lever"></span><span class="lbl b">COAX</span></button>
   <button id="gFire">FIRE</button>
+  <div id="gLamp" aria-live="polite"><span class="lamp"></span><span id="gLampLbl">EMPTY</span></div>
 </div>
 <div id="dWin" class="view drv" aria-hidden="true"></div>
 <div id="dLeft" class="tiller drv" aria-label="Left steering lever: pull down to brake the left track"><div class="rate">L steer</div><div class="knob"></div></div>
@@ -167,12 +195,18 @@ body[data-full] :is(.handle,.tiller,.side,#gMid,#dGauges,#dGate,#bFire,#bAim,#or
 <div id="dGate" class="drv" role="group" aria-label="Gear lever: drag to a gear and let go. 1 2 4 on top, N in the middle, R 3 5 below"></div>
 <div id="gateTip" class="drv" hidden></div>
 <div id="bWin" class="view bow" aria-hidden="true"></div>
-<button id="bFire" class="bow" aria-label="Fire the bow machine gun: hold">FIRE</button>
 <div id="bAim" class="bow" role="group" aria-label="Aim the bow machine gun: drag your thumb on the pad"><div class="rate" id="bAimRead">ahead · level</div><div class="knob"></div></div>
 </div>
 <div id="toast" role="status"></div>
 <div id="stPop" class="pop" hidden>
   <div class="card"><button class="x" data-close>Close</button><h2>Crew station</h2><div id="stList"></div></div>
+</div>
+<div id="loadPop" class="pop" hidden>
+  <div class="card"><button class="x" data-close>Close</button><h2>Loadout</h2>
+    <p>104 rounds of 75 mm. Slide to split them between AP and HE. Restocking also refills the .30 cal.</p>
+    <p><input id="loadAp" type="range" min="0" max="104" step="2" value="52" aria-label="AP rounds"> <b id="loadSplit">AP 52 · HE 52</b></p>
+    <p><button id="loadApply" class="btn">Restock</button></p>
+  </div>
 </div>
 <div id="helpPop" class="pop" hidden>
   <div class="card">
@@ -200,22 +234,25 @@ body[data-full] :is(.handle,.tiller,.side,#gMid,#dGauges,#dGate,#bFire,#bAim,#or
       <li>‹ › steps between the six cupola vision blocks.</li>
       <li>The blade on the roof ahead of block 1 is the vane sight. Lay it on a target, and the gun points that way.</li>
       <li>The handle under your right thumb is the traverse override. It wins over the gunner, up to 24°/s.</li>
+      <li>Bottom left, the loader's orders. The switch picks the next round, AP (up) or HE (down). LOAD sends the loader for one. AUTO has him reload the selected type after every shot while any are left. The panel shows what is left and what he is doing. ⚙ sets the loadout (104 rounds of 75 mm, half AP and half HE to start) and restocks.</li>
     </ul>
     <h3>Gunner</h3>
     <ul>
       <li>Tap a sight to switch between the M4A1 periscope (unity window plus a 1.44× telescope) and the 3× M70 telescope on the gun.</li>
       <li>Left handle: elevation, −10° to +25°. Right handle: traverse. Centre: the 75 mm / coax switch, and fire.</li>
-      <li>FIRE shoots the 75 mm. For now it is always loaded with HE M48 (604 m/s). The shell flies with real drag and gravity and bursts on the first thing it meets, a target or the ground. The range, flight time and impact speed show at the bottom.</li>
+      <li>FIRE shoots the 75 mm. The gun starts empty: the commander has to order a load. The light next to FIRE is the loader's call: off empty, blinking amber while loading, green with the round type when it is up. A load takes 4–5.5 s, and meanwhile the loader holds the safety, so the trigger and the power traverse are dead.</li>
+      <li>Rounds fly with real drag and gravity: APC M61 at 619 m/s with a red tracer, HE M48 at 604 m/s. Range, flight time and impact speed show at the bottom.</li>
+      <li>With the switch on COAX, hold FIRE for the coax .30 cal. Every fifth round is a tracer.</li>
       <li>The firing range is the half of the field in front of where you start. Targets stand at 200, 400, 600, 800, 1,000, 1,200, 1,500, 2,000 and 2,500 m, each with a range board. Every range has a tank hulk (a hard target, for AP later) and a truck (a soft target).</li>
-      <li>HE wrecks a truck if it bursts on it or within about 6 m of it, and the truck burns. HE does nothing to the tank hulks.</li>
+      <li>HE wrecks a truck if it bursts on it or within about 6 m of it, and the truck burns. HE does nothing to the tank hulks. AP knocks out a hulk or a truck with a direct hit and sets it burning; its small filler only wrecks a truck within about 1.5 m. Shells leave a crater. The .30 cal kicks up dust and breaks nothing.</li>
       <li>Firing rocks the tank back and forth along the line of fire for a couple of seconds. On the move the hull bounces, so wait for it to settle or stop to shoot. The gun has the M4's gyrostabilizer: elevation only, and it takes out a bit over half the hull's pitching, a moment late.</li>
       <li>To hit, put the target on the HE (left) range line for its distance. The numbers are hundreds of metres, so 8 is 800 m.</li>
     </ul>
     <h3>Bow gunner</h3>
     <ul>
       <li>You look through a fixed periscope, like the driver's. The .30 cal in the ball mount has no sight of its own.</li>
-      <li>Right thumb: drag on the pad to swing the gun, about 20° left or right, 10° down and 15° up. It stays where you leave it. The knob shows where it points.</li>
-      <li>Left thumb: hold FIRE. Aim by watching the tracers and walking them onto the target. Firing is not in yet.</li>
+      <li>Right thumb on the pad: touching it pulls the trigger, and dragging swings the gun while it fires, about 20° left or right, 10° down and 15° up. Lift your thumb to stop. The gun stays where you leave it, and the knob shows where it points.</li>
+      <li>No sight: watch the tracers (every fifth round) and walk them onto the target.</li>
     </ul>
     <h3>Driver</h3>
     <ul>

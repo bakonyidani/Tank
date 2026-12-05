@@ -1,6 +1,7 @@
-// Bow gunner's controls: an aim pad for the .30 cal in its ball mount (right thumb) and a fire button (left thumb).
+// Bow gunner's controls: one pad for the right thumb that aims the .30 cal in its ball mount and fires it.
 // No sight and no reticle: the gunner looks through a fixed M6 periscope and walks the tracers onto the target.
-// The pad is relative: put your thumb anywhere on it and drag. The gun stays where you leave it, like a ball mount does.
+// Thumb down on the pad = trigger held; drag to swing the gun while it fires. The pad is relative, and the
+// gun stays where you leave it, like a ball mount does.
 
 /**
  * @typedef {Object} BowGunner
@@ -28,6 +29,7 @@ export function createBowControls(b) {
     pad.setPointerCapture(e.pointerId);
     grab = {id:e.pointerId, x:e.clientX, y:e.clientY};
     pad.classList.add('on');
+    b.firing = true;
   });
   pad.addEventListener('pointermove', (e) => {
     if (!grab || e.pointerId !== grab.id) return;
@@ -37,14 +39,10 @@ export function createBowControls(b) {
     grab.y = e.clientY;
   });
   const padUp = (/** @type {PointerEvent} */ e) => {
-    if (grab && e.pointerId === grab.id) { grab = null; pad.classList.remove('on'); }
+    if (grab && e.pointerId === grab.id) { grab = null; pad.classList.remove('on'); b.firing = false; }
   };
   pad.addEventListener('pointerup', padUp);
   pad.addEventListener('pointercancel', padUp);
-
-  const fire = $('bFire');
-  fire.addEventListener('pointerdown', (e) => { fire.setPointerCapture(e.pointerId); b.firing = true; });
-  for (const t of ['pointerup', 'pointercancel']) fire.addEventListener(t, () => { b.firing = false; });
 
   /** Call every frame while the bow gunner station is shown. */
   function update() {
@@ -56,7 +54,6 @@ export function createBowControls(b) {
     const tx = Math.abs(b.trav) < 0.5 ? 'ahead' : `${Math.abs(b.trav).toFixed(0)}° ${b.trav > 0 ? 'R' : 'L'}`;
     const ty = Math.abs(b.elev) < 0.5 ? 'level' : `${Math.abs(b.elev).toFixed(0)}° ${b.elev > 0 ? 'up' : 'down'}`;
     $('bAimRead').textContent = `${tx} · ${ty}`;
-    fire.classList.toggle('on', b.firing);
   }
   return {update};
 }

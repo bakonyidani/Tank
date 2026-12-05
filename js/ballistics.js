@@ -37,16 +37,17 @@ const airAt = (h) => ({rho:Math.exp(-Math.max(0, h) / 9300), sound:340.3 - 0.004
  * @property {number} mass   kg
  * @property {number} v0     muzzle velocity, m/s
  * @property {number} bc     G1 ballistic coefficient, lb/in²
+ * @property {number} trace  seconds the tracer burns (0 = no tracer)
  * @property {Float32Array} kTable  sea-level drag factor by whole m/s of speed and speed of sound 340.3: decel = k·v²
  */
 
 const K_MAX_V = 1400;
 
-/** @param {{id:string, name:string, mass:number, v0:number, bc:number}} spec @returns {Round} */
+/** @param {{id:string, name:string, mass:number, v0:number, bc:number, trace?:number}} spec @returns {Round} */
 export function makeRound(spec) {
   const kTable = new Float32Array(K_MAX_V + 2);
   for (let v = 0; v <= K_MAX_V + 1; v++) kTable[v] = RHO0 * g1Cd(v / 340.3) * Math.PI / (8 * spec.bc * LB_IN2);
-  return {...spec, kTable};
+  return {trace:0, ...spec, kTable};
 }
 
 /** Drag factor k (1/m) at a speed and height: deceleration = k·v². @param {Round} r @param {number} v @param {number} h */
@@ -132,6 +133,16 @@ export const degToMils = (deg) => deg * 6400 / 360;
 
 /** 75 mm gun M3 ammunition. bc values come from tools/fit-ballistics.mjs. */
 export const ROUNDS = {
-  ap:makeRound({id:'ap', name:'APC M61', mass:6.79, v0:619, bc:2.38}),
+  ap:makeRound({id:'ap', name:'APC M61', mass:6.79, v0:619, bc:2.38, trace:3}), // M61 is APCBC-HE-T: it has a tracer
   he:makeRound({id:'he', name:'HE M48', mass:6.67, v0:604, bc:2.98})
+};
+
+/**
+ * .30-06 for the M1919A4 (coax and bow). Belts mix four ball to one tracer.
+ * M2 ball 152 gr at about 2,800 ft/s from the 24" barrel, G1 about 0.40 (typical for the flat-based 152 gr).
+ * M25 tracer 145 gr, a little slower, traces out to at least 900 yd (about 1.5 s).
+ */
+export const MG_ROUNDS = {
+  ball:makeRound({id:'ball', name:'.30 M2 ball', mass:0.00972, v0:850, bc:0.40}),
+  tracer:makeRound({id:'tracer', name:'.30 M25 tracer', mass:0.00943, v0:825, bc:0.37, trace:1.6})
 };

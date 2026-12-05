@@ -120,13 +120,14 @@ function buildTruck() {
   return g;
 }
 
-/** Turn a destroyed soft target into a burnt-out wreck. @param {Target} t */
+/** Turn a destroyed target into a burnt-out wreck. @param {Target} t */
 export function wreck(t) {
   t.alive = false;
   t.group.traverse((o) => {
     if (o instanceof THREE.Mesh && o.material !== M.tyre && !(o.material instanceof THREE.MeshBasicMaterial)) o.material = M.charred;
   });
   // The canvas burns away: drop the cover to a low heap.
+  if (t.kind !== 'truck') return;
   const cover = t.group.children.find((o) => o instanceof THREE.Mesh && o.position.y > 2.2);
   if (cover) { cover.scale.y = 0.25; cover.position.y = 1.75; }
 }

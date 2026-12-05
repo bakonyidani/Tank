@@ -8,7 +8,8 @@ Plain JS, no build step, JSDoc types, no classes. Three.js from a CDN is the onl
 - `js/ballistics.js`, `js/shots.js` – G1 point-mass ballistics (fits and range table in `docs/ballistics.md`, refit with `node tools/fit-ballistics.mjs`), shots in flight with hits on range targets.
 - `js/hullmotion.js` – hull pitch/roll/heave on its springs (recoil rocking, driving bounce, squat) and the elevation gyrostabilizer.
 - `js/fx.js` – muzzle flash, HE bursts, burning wrecks.
-- `js/bowgunner.js` – bow gunner controls (aim pad, fire).
+- `js/bowgunner.js` – bow gunner controls (one pad: aim and trigger).
+- `js/loader.js`, `js/mg.js` – loader state (ammo, load times, safety, auto reload) and the M1919 machine guns.
 - `js/reticle.js`, `js/handle.js` – reticle SVG with range lines, spring-loaded thumb handles.
 - `model.html` – orbit viewer for the Sherman model.
 - `js/sherman.js` – low-poly M4A3 (75) built from Three.js primitives, rigged turret, gun and bow MG, named crew view mounts.
