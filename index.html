@@ -11,14 +11,13 @@
    IDEA: the commander's seat under the vision cupola, steel all round, light only through the block
    PICTURE: the live view through one rectangular unity vision block, centred
    COLOUR and TYPE: dark painted steel, olive drab, pale stencil white, amber for the active block; Saira Condensed
-   LAYOUT: small station switch top middle, help top right, the sight in the middle, thumb controls along the bottom */
+   LAYOUT: orientation icon top left doubles as the station switch, help top right, the sight in the middle, thumb controls along the bottom */
 :root{color-scheme:dark;--steel:#15170f;--ink:#e6ebd2;--dim:rgba(230,235,210,.62);--amber:#ffb23e;--panel:rgba(30,34,20,.86)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;overflow:hidden;touch-action:none;color:var(--ink);font:500 16px/1.3 "Saira Condensed",system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 body{background:radial-gradient(ellipse 70% 60% at 50% 45%,#2a2d1f 0%,#17190f 55%,#0b0c07 100%)}
 body[data-station=outside]{background:#b4c2c0}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block}
-#stBtn{position:fixed;top:max(4px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);min-height:30px;padding:0 12px;border:0;border-radius:0 0 10px 10px;background:rgba(30,34,20,.7);color:var(--dim);font:600 14px/1 "Saira Condensed",sans-serif;letter-spacing:.02em;cursor:pointer}
 .pop{position:fixed;inset:0;background:rgba(5,6,3,.6);display:grid;place-items:center;padding:12px;z-index:10}
 .pop[hidden]{display:none}
 .card{background:#1d2014;border:1px solid rgba(230,235,210,.25);border-radius:14px;padding:14px 16px;max-width:min(560px,94vw);max-height:88vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.6)}
@@ -28,11 +27,13 @@ body[data-station=outside]{background:#b4c2c0}
 .card ul{margin:0;padding-left:18px}
 .card .x{float:right;min-width:44px;min-height:36px;border:1px solid rgba(230,235,210,.3);border-radius:9px;background:transparent;color:var(--ink);font:600 15px/1 "Saira Condensed",sans-serif;cursor:pointer}
 .card code{color:var(--amber);font:inherit;font-weight:700}
-#stList{display:grid;gap:6px;min-width:220px}
-#stList button{min-height:44px;border-radius:10px;border:1px solid rgba(230,235,210,.25);background:rgba(255,255,255,.04);color:var(--ink);font:600 17px/1 "Saira Condensed",sans-serif;text-align:left;padding:0 14px;cursor:pointer}
+/* Station picker: one row, every station visible without scrolling. */
+#stPop .card{max-width:96vw;overflow:visible}
+#stList{display:flex;gap:8px}
+#stList button{flex:1 1 0;min-width:84px;min-height:56px;border-radius:10px;border:1px solid rgba(230,235,210,.25);background:rgba(255,255,255,.04);color:var(--ink);font:600 17px/1.1 "Saira Condensed",sans-serif;text-align:center;padding:0 10px;cursor:pointer}
 #stList button.on{border-color:var(--amber);color:var(--amber)}
 #stList button:disabled{opacity:.4;cursor:default}
-#stList small{float:right;color:var(--dim);font-size:13px;margin-top:2px}
+#stList small{display:block;color:var(--dim);font-size:13px;margin-top:2px}
 #helpBtn{min-width:36px;min-height:36px;border-radius:50%;border:1px solid rgba(230,235,210,.35);background:var(--panel);color:var(--ink);font:700 18px/1 "Saira Condensed",sans-serif;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 #frame{position:fixed;pointer-events:none;border-radius:4px;box-shadow:0 0 0 10px #22251a,0 0 0 12px #0a0b07,0 10px 40px 14px rgba(0,0,0,.7),inset 0 0 26px 8px rgba(0,0,0,.6);background:linear-gradient(180deg,rgba(70,110,90,.10),rgba(20,50,40,.22))}
@@ -43,10 +44,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-
 #prev{left:calc(max(10px,env(safe-area-inset-left)))}
 #next{right:calc(max(10px,env(safe-area-inset-right)))}
 #orient{position:fixed;left:max(10px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));width:min(26vh,120px);height:min(26vh,120px);background:var(--panel);border-radius:50%;padding:6px}
-#orient svg{width:100%;height:100%;display:block;overflow:visible}
+#orient svg{width:100%;height:100%;display:block;overflow:visible;pointer-events:none}
+#orient{cursor:pointer;z-index:4;border:1px solid rgba(230,235,210,.25)}
+#orient:active{background:rgba(255,178,62,.22)}
+/* A small tab on the icon says it opens the station switch. */
+#orient::after{content:"⇄";position:absolute;right:-2px;bottom:-2px;width:26px;height:26px;border-radius:50%;background:var(--panel);border:1px solid rgba(230,235,210,.35);color:var(--ink);font:700 15px/24px "Saira Condensed",sans-serif;text-align:center}
 #helpBtn{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));z-index:5}
-#read{position:fixed;left:50%;transform:translateX(-50%);top:calc(max(4px,env(safe-area-inset-top)) + 32px);font-size:14px;line-height:1.2;color:var(--dim);white-space:nowrap;pointer-events:none;text-align:center}
-#read b{color:var(--amber);font-weight:600}
 body[data-station=gunner],body[data-station=driver]{background:#14160e}
 .handle{position:fixed;background:var(--panel);border:1px solid rgba(230,235,210,.3);touch-action:none;cursor:grab}
 .handle .knob{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#59613a,#2f3420);border:2px solid var(--ink);box-shadow:0 3px 10px rgba(0,0,0,.5);pointer-events:none}
@@ -109,7 +112,18 @@ body[data-sight=periscope] .tele,body[data-sight=telescope] .peri{display:none!i
 #gFire:active{transform:scale(.95)}
 #toast{position:fixed;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 70px);transform:translateX(-50%);background:var(--panel);padding:6px 12px;border-radius:9px;font-size:15px;opacity:0;transition:opacity .25s;pointer-events:none}
 #toast.show{opacity:1}
-body:not([data-station=commander]) .cmdr,body:not([data-station=gunner]) .gnr,body:not([data-station=driver]) .drv{display:none!important}
+body:not([data-station=commander]) .cmdr,body:not([data-station=gunner]) .gnr,body:not([data-station=driver]) .drv,body:not([data-station=bowGunner]) .bow{display:none!important}
+/* Bow gunner: periscope like the driver's, fire button for the left thumb, aim pad for the right. */
+body[data-station=bowGunner]{background:#14160e}
+#bWin{border-radius:4px;box-shadow:0 0 0 8px #22251a,0 0 0 10px #0a0b07,0 8px 30px 10px rgba(0,0,0,.6),inset 0 0 22px 6px rgba(0,0,0,.55);background:linear-gradient(180deg,rgba(70,110,90,.08),rgba(20,50,40,.2))}
+#bFire{position:fixed;left:max(18px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));width:min(30vh,110px);height:min(30vh,110px);border-radius:50%;border:2px solid #f0d6c8;background:radial-gradient(circle at 40% 35%,#c4422f,#7a1f14);color:#fff;font:700 18px/1 "Saira Condensed",sans-serif;cursor:pointer;touch-action:none;box-shadow:0 3px 10px rgba(0,0,0,.5)}
+#bFire.on{transform:scale(.94);background:radial-gradient(circle at 40% 35%,#ff6a3a,#a8301c);box-shadow:0 0 0 6px rgba(255,120,60,.35)}
+#bAim{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:min(52vh,200px);height:min(40vh,150px);border-radius:18px;background:var(--panel);border:1px solid rgba(230,235,210,.3);touch-action:none;cursor:grab}
+#bAim.on{border-color:var(--amber)}
+#bAim::before{content:"";position:absolute;left:30px;right:30px;top:50%;border-top:1px dashed rgba(230,235,210,.2)}
+#bAim::after{content:"";position:absolute;top:30px;bottom:30px;left:50%;border-left:1px dashed rgba(230,235,210,.2)}
+#bAim .knob{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#59613a,#2f3420);border:2px solid var(--ink);box-shadow:0 3px 10px rgba(0,0,0,.5);pointer-events:none;z-index:1}
+#bAim .rate{right:0}
 
 #rotate{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,9,5,.92);padding:24px;text-align:center}
 #rotate[hidden]{display:none}
@@ -122,13 +136,11 @@ body:not([data-station=commander]) .cmdr,body:not([data-station=gunner]) .gnr,bo
 </head>
 <body data-station="commander">
 <canvas id="gl"></canvas>
-<button id="stBtn" aria-haspopup="dialog">Commander ▾</button>
 <div id="frame" class="cmdr" aria-hidden="true"></div>
 <button id="prev" class="side cmdr" aria-label="Vision block to the left">&lsaquo;</button>
 <button id="next" class="side cmdr" aria-label="Vision block to the right">&rsaquo;</button>
-<div id="orient"></div>
+<div id="orient" role="button" tabindex="0" aria-haspopup="dialog" aria-label="Crew station: tap to switch"></div>
 <button id="helpBtn" aria-label="Help">?</button>
-<div id="read"></div>
 <div id="ovr" class="handle h cmdr" aria-label="Commander's traverse override"><div class="rate" id="ovrRate">Override</div><div class="knob"></div></div>
 
 <div id="gWin" class="view gnr peri" role="button" aria-label="Switch to the M70 telescope"></div>
@@ -147,6 +159,9 @@ body:not([data-station=commander]) .cmdr,body:not([data-station=gunner]) .gnr,bo
 <div id="dGauges" class="drv"><div id="speedo" class="dial"></div><div id="tacho" class="dial"></div><div id="fuel" class="dial small"></div><button id="dStart" aria-label="Starter: hold to crank the engine"><span id="startLbl">RUN</span></button></div>
 <div id="dGate" class="drv" role="group" aria-label="Gear lever: drag to a gear and let go. 1 2 4 on top, N in the middle, R 3 5 below"></div>
 <div id="gateTip" class="drv" hidden></div>
+<div id="bWin" class="view bow" aria-hidden="true"></div>
+<button id="bFire" class="bow" aria-label="Fire the bow machine gun: hold">FIRE</button>
+<div id="bAim" class="bow" role="group" aria-label="Aim the bow machine gun: drag your thumb on the pad"><div class="rate" id="bAimRead">ahead · level</div><div class="knob"></div></div>
 </div>
 <div id="toast" role="status"></div>
 <div id="stPop" class="pop" hidden>
@@ -179,6 +194,12 @@ body:not([data-station=commander]) .cmdr,body:not([data-station=gunner]) .gnr,bo
     <ul>
       <li>Tap a sight to switch between the M4A1 periscope (unity window plus a 1.44× telescope) and the 3× M70 telescope on the gun.</li>
       <li>Left handle: elevation, −10° to +25°. Right handle: traverse. Centre: the 75 mm / coax switch, and fire.</li>
+    </ul>
+    <h3>Bow gunner</h3>
+    <ul>
+      <li>You look through a fixed periscope, like the driver's. The .30 cal in the ball mount has no sight of its own.</li>
+      <li>Right thumb: drag on the pad to swing the gun, about 20° left or right, 10° down and 15° up. It stays where you leave it. The knob shows where it points.</li>
+      <li>Left thumb: hold FIRE. Aim by watching the tracers and walking them onto the target. Firing is not in yet.</li>
     </ul>
     <h3>Driver</h3>
     <ul>
