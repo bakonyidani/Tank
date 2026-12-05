@@ -1,6 +1,7 @@
 // The test field from the gyro periscope experiment: flat ground, haze, distant hills,
 // and simple props placed around the origin at 30 m to 1.8 km. North is -Z, east is +X.
-// The northern half (in front of the tank's start) is a firing range: no clutter, just targets at marked ranges.
+// The northern half (in front of the tank's start) is a firing range: at each marked range a tank hulk
+// (hard target) and a truck (soft target), with a range board.
 import * as THREE from 'three';
 
 const D = Math.PI / 180;
@@ -23,7 +24,8 @@ const lambert = (c) => new THREE.MeshLambertMaterial({color:c});
 const M = {
   ground:lambert(0x707a4c), wall:lambert(0x9a8f7c), roof:lambert(0x7a3e2e), leaf:lambert(0x3e5a33), trunk:lambert(0x4a3a2a),
   silo:lambert(0xa3a9ac), tower:lambert(0x7d8074), tank:lambert(0x575c37), rock:lambert(0x77726a),
-  red:lambert(0xd8392b), white:lambert(0xf0f0ea), hill:lambert(0x66704c)
+  red:lambert(0xd8392b), white:lambert(0xf0f0ea), hill:lambert(0x66704c),
+  truck:lambert(0x5a5e3a), canvas:lambert(0x8a8460), tyre:lambert(0x1e1e1a), charred:lambert(0x221f1b)
 };
 
 /**
@@ -94,18 +96,81 @@ function rangeBoard(dist) {
   return b;
 }
 
-/** @param {RangeTarget} t */
-function buildTarget(t) {
+/**
+ * Something on the range that a shot can hit. Hit tests run in the target's own frame against `box`.
+ * @typedef {Object} Target
+ * @property {'tank'|'truck'} kind   tank = hard (for AP later), truck = soft (HE destroys it)
+ * @property {number} dist           the range it stands at, m
+ * @property {THREE.Group} group
+ * @property {THREE.Box3} box        local bounding box
+ * @property {THREE.Matrix4} inv     world → local
+ * @property {boolean} alive
+ */
+
+/** Soft-skinned cargo truck, about 6.7 m long, cab at -z. @returns {THREE.Group} */
+function buildTruck() {
   const g = new THREE.Group();
+  part(g, new THREE.BoxGeometry(2.2, 1.0, 1.7), M.truck, 0, 1.25, -2.4);   // bonnet
+  part(g, new THREE.BoxGeometry(2.2, 1.3, 1.3), M.truck, 0, 1.75, -0.95);  // cab
+  part(g, new THREE.BoxGeometry(2.3, 0.7, 3.8), M.truck, 0, 1.25, 1.35);   // cargo bed
+  part(g, new THREE.BoxGeometry(2.3, 1.4, 3.6), M.canvas, 0, 2.3, 1.4);    // canvas cover
+  for (const z of [-2.3, 0.9, 2.2]) for (const x of [-1, 1]) {
+    part(g, new THREE.CylinderGeometry(0.48, 0.48, 0.35, 12).rotateZ(Math.PI / 2), M.tyre, x, 0.48, z);
+  }
+  return g;
+}
+
+/** Turn a destroyed soft target into a burnt-out wreck. @param {Target} t */
+export function wreck(t) {
+  t.alive = false;
+  t.group.traverse((o) => {
+    if (o instanceof THREE.Mesh && o.material !== M.tyre && !(o.material instanceof THREE.MeshBasicMaterial)) o.material = M.charred;
+  });
+  // The canvas burns away: drop the cover to a low heap.
+  const cover = t.group.children.find((o) => o instanceof THREE.Mesh && o.position.y > 2.2);
+  if (cover) { cover.scale.y = 0.25; cover.position.y = 1.75; }
+}
+
+/** @param {THREE.Group} g @param {'tank'|'truck'} kind @param {number} dist @returns {Target} */
+function target(g, kind, dist) {
+  return {kind, dist, group:g, box:new THREE.Box3(), inv:new THREE.Matrix4(), alive:true};
+}
+
+/**
+ * One range station: a tank hulk (hard target) with a range board on its right and a truck (soft target) on its left.
+ * @param {RangeTarget} t @param {Target[]} out
+ */
+function buildTarget(t, out) {
+  const g = new THREE.Group();
+  const side = t.facing === 'side';
   const hulk = buildProp({kind:'tank', bearing:0, dist:0, size:1});
-  hulk.rotation.y = t.facing === 'side' ? Math.PI / 2 : Math.PI; // 'front': gun pointing at us
+  hulk.rotation.y = side ? Math.PI / 2 : Math.PI; // 'front': gun pointing at us
   g.add(hulk);
   const board = rangeBoard(t.dist);
-  board.position.set(6, 0, 0);
+  board.position.set(7, 0, 0);
   g.add(board);
-  // Face the whole thing back toward the start.
+  const truck = buildTruck();
+  truck.position.set(-14, 0, 0);
+  truck.rotation.y = side ? -Math.PI / 2 : 0;
+  g.add(truck);
+  // Face the whole station back toward the start.
   g.position.set(Math.sin(t.bearing * D) * t.dist, 0, -Math.cos(t.bearing * D) * t.dist);
   g.rotation.y = -t.bearing * D;
+  g.updateMatrixWorld(true);
+  for (const [obj, kind] of /** @type {[THREE.Group, 'tank'|'truck'][]} */ ([[hulk, 'tank'], [truck, 'truck']])) {
+    const tg = target(obj, kind, t.dist);
+    tg.inv.copy(obj.matrixWorld).invert();
+    // Local box: the world box of the object as seen in its own frame.
+    obj.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      o.geometry.computeBoundingBox();
+      // One combined transform, mesh → target frame, so the box is not inflated by the station's bearing.
+      const toLocal = new THREE.Matrix4().multiplyMatrices(tg.inv, o.matrixWorld);
+      const b = /** @type {THREE.Box3} */ (o.geometry.boundingBox).clone().applyMatrix4(toLocal);
+      tg.box.union(b);
+    });
+    out.push(tg);
+  }
   return g;
 }
 
@@ -127,6 +192,7 @@ function makeProps() {
  * @property {THREE.Scene} scene
  * @property {THREE.Group} props  everything solid except the ground
  * @property {THREE.Mesh} ground
+ * @property {Target[]} targets  what shots can hit on the range
  */
 
 /** @returns {World} */
@@ -153,7 +219,9 @@ export function createWorld() {
 
   const props = new THREE.Group();
   for (const p of makeProps()) if (p.bearing > 100 && p.bearing < 260) props.add(buildProp(p)); // keep the range clear
-  for (const t of RANGE_TARGETS) props.add(buildTarget(t));
+  /** @type {Target[]} */
+  const targets = [];
+  for (const t of RANGE_TARGETS) props.add(buildTarget(t, targets));
   // Red and white aiming post 50 m due north.
   const post = new THREE.Group();
   for (let i = 0; i < 6; i++) part(post, new THREE.CylinderGeometry(0.12, 0.12, 0.8, 8), i % 2 ? M.white : M.red, 0, 0.4 + i * 0.8, 0);
@@ -168,5 +236,5 @@ export function createWorld() {
     h.position.set(Math.sin(b * D) * d, 40, -Math.cos(b * D) * d);
     scene.add(h);
   }
-  return {scene, props, ground};
+  return {scene, props, ground, targets};
 }

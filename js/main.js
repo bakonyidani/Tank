@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {buildSherman} from './sherman.js';
-import {createWorld} from './world.js';
+import {createWorld, wreck} from './world.js';
 import {createOrientation, updateOrientation} from './orientation.js';
 import {createHandle, drawHandle, curve} from './handle.js';
 import {buildReticle} from './reticle.js';
@@ -12,6 +12,7 @@ import {createEngine, stepDrivetrain, rpmOf} from './drivetrain.js';
 import {createBowControls} from './bowgunner.js';
 import {ROUNDS} from './ballistics.js';
 import {createShots} from './shots.js';
+import {createFx} from './fx.js';
 
 const D = Math.PI / 180;
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -306,8 +307,29 @@ function showToast(msg, ms = 1800) {
 // For now the gun is always loaded with HE. The firing vector comes straight from the muzzle's
 // world orientation, so hull heading (and later hull tilt on terrain), turret traverse and gun
 // elevation are all in it. The tank's own motion is added to the shell's.
-const shots = createShots(world.scene, (hit) => {
-  showToast(`${hit.round.name}: ${Math.round(hit.range)} m · ${hit.t.toFixed(2)} s · ${Math.round(hit.v)} m/s at impact`, 4000);
+const fx = createFx(world.scene);
+/** A 75 mm HE burst within this distance (m) of a soft-skinned truck wrecks it. Hard targets shrug HE off. */
+const HE_BLAST = 6;
+const hitLocal = new THREE.Vector3(), wreckCentre = new THREE.Vector3();
+const shots = createShots(world.targets, (hit) => {
+  fx.burst(hit.point);
+  /** @type {string[]} */
+  const said = [];
+  if (hit.target) said.push(`hit the ${hit.target.kind} at ${hit.target.dist} m`);
+  if (hit.round.id === 'he') {
+    for (const t of world.targets) {
+      if (t.kind !== 'truck' || !t.alive) continue;
+      const d = t.box.distanceToPoint(hitLocal.fromArray(hit.point).applyMatrix4(t.inv));
+      if (d > HE_BLAST) continue;
+      wreck(t);
+      t.box.getCenter(wreckCentre).applyMatrix4(t.group.matrixWorld);
+      fx.fire([wreckCentre.x, 0.8, wreckCentre.z], 3);
+      said.push(`truck at ${t.dist} m destroyed${d >= 0.5 ? ` (burst ${d.toFixed(1)} m away)` : ''}`);
+    }
+    if (hit.target?.kind === 'tank') said.push('HE does nothing to armour');
+  }
+  const head = `${hit.round.name}: ${Math.round(hit.range)} m · ${hit.t.toFixed(2)} s · ${Math.round(hit.v)} m/s`;
+  showToast(said.length ? `${head} · ${said.join(' · ')}` : head, said.length ? 5000 : 4000);
 });
 const muzzlePos = new THREE.Vector3(), muzzleDir = new THREE.Vector3(), muzzleQuat = new THREE.Quaternion();
 function fireMainGun() {
@@ -320,6 +342,7 @@ function fireMainGun() {
   const t = game.tank;
   const tv = [Math.sin(t.heading * D) * t.speed, 0, -Math.cos(t.heading * D) * t.speed];
   shots.fire(round, muzzlePos.toArray(), [0, 1, 2].map((i) => muzzleDir.getComponent(i) * round.v0 + tv[i]));
+  fx.muzzleFlash(muzzlePos.toArray());
 }
 $('gFire').addEventListener('click', fireMainGun);
 
@@ -453,8 +476,12 @@ function frame(now) {
   updateDrive(dt);
   applyTank(game.tank);
   shots.update(dt);
+  fx.update(dt);
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+  // Rendering a scene with a background colour leaves that colour as the clear colour, so reset it:
+  // outside the sights the canvas must stay see-through and show the dark station background.
+  renderer.setClearColor(0x000000, 0);
   renderer.clear();
   if (game.station === 'commander') {
     renderView('commander' + game.commander.block, rects.block, BLOCK_HFOV, BLOCK_TILT);
