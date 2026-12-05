@@ -59,7 +59,7 @@ const RPM = 60 / (2 * Math.PI);
 
 /** @returns {Engine} */
 export function createEngine() {
-  return {running:true, omega:P.idleRpm / RPM, clutchCap:P.clutchMax, biteTime:P.clutchBite, crank:0, fuel:0.85};
+  return {running:false, omega:0, clutchCap:0, biteTime:0, crank:0, fuel:0.85};
 }
 
 /**
@@ -97,7 +97,7 @@ export function stepDrivetrain(e, inp, v, dt) {
       const gov = Math.max(0, Math.min(1, (P.governorRpm + 80 - rpm) / 120));
       te = Math.max(inp.throttle, idle) * gov * fullTorque(rpm);
     }
-    if (inp.starter && !e.running && e.fuel > 0) te += P.starterTorque * Math.max(0, 1 - rpm / 400);
+    if (inp.starter && !e.running && e.fuel > 0 && (inp.gear === 'N' || inp.clutch)) te += P.starterTorque * Math.max(0, 1 - rpm / 400);
     te -= friction(rpm);
 
     // Forces on the hull: rolling and internal losses, air, brakes. All oppose motion.
