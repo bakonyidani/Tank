@@ -14,6 +14,7 @@ Plain JS, no build step, JSDoc types, no classes. Three.js from a CDN is the onl
 - `model.html` – orbit viewer for the Sherman model.
 - `js/sherman.js` – low-poly M4A3 (75) built from Three.js primitives, rigged turret, gun and bow MG, named crew view mounts.
 - `js/world.js` – the test field: props to the south, a firing range to the north with a tank hulk and a truck at each range from 200 m to 2.5 km.
+- `js/map.js` – commander's map: the test field as a 1:25,000 sheet with grid, contours, grease-pencil overlay.
 - `js/orientation.js` – top-down hull/turret orientation icon.
 - `periscope/` – first experiment: gyro-driven periscope.
 

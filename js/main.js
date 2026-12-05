@@ -13,6 +13,7 @@ import {createBowControls} from './bowgunner.js';
 import {ROUNDS, MG_ROUNDS} from './ballistics.js';
 import {createLoader, orderLoad, stepLoader, safetyOn, fireBreech} from './loader.js';
 import {createMg, stepMg} from './mg.js';
+import {createMap} from './map.js';
 import {createShots} from './shots.js';
 import {createFx} from './fx.js';
 import {createHullMotion, stepHull, recoil} from './hullmotion.js';
@@ -280,6 +281,28 @@ function stepBlock(step) {
   void f.offsetWidth; // restart the blink as the commander moves his head
   f.classList.add('blink');
 }
+/* Map: the commander puts his head down from the cupola to the map board. */
+const map = createMap(/** @type {HTMLCanvasElement} */ ($('map')), world.map, () => game.tank);
+let mapOpen = false;
+/** @param {boolean} on */
+function setMap(on) {
+  mapOpen = on;
+  $('mapWrap').hidden = !on;
+  document.body.toggleAttribute('data-map', on);
+  $('mapBtn').setAttribute('aria-pressed', String(on));
+  $('mapBtn').textContent = on ? 'CUPOLA' : 'MAP';
+  if (on) { map.resize(); map.centre(); }
+}
+$('mapBtn').addEventListener('click', () => setMap(!mapOpen));
+onFlip($('mapPencil'), () => {
+  const on = $('mapPencil').getAttribute('aria-pressed') !== 'true';
+  $('mapPencil').setAttribute('aria-pressed', String(on));
+  map.setPencil(on);
+});
+$('mapClear').addEventListener('click', () => map.clear());
+$('mapCentre').addEventListener('click', () => map.centre());
+window.addEventListener('resize', () => { if (mapOpen) map.resize(); });
+
 $('prev').addEventListener('click', () => stepBlock(-1));
 $('next').addEventListener('click', () => stepBlock(1));
 
@@ -601,7 +624,9 @@ function frame(now) {
   if (full) renderer.setClearColor(0x000000, 0);
   else renderer.setClearColor(/** @type {THREE.Color} */ (world.scene.background), 1);
   renderer.clear();
-  if (game.station === 'commander') {
+  if (game.station === 'commander' && mapOpen) {
+    map.draw();
+  } else if (game.station === 'commander') {
     renderView('commander' + game.commander.block, rects.block, BLOCK_HFOV, BLOCK_TILT);
   } else if (game.station === 'gunner') {
     if (game.gunner.sight === 'periscope') {

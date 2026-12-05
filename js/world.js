@@ -194,6 +194,15 @@ function makeProps() {
  * @property {THREE.Group} props  everything solid except the ground
  * @property {THREE.Mesh} ground
  * @property {Target[]} targets  what shots can hit on the range
+ * @property {MapData} map        what the commander's map shows
+ */
+
+/**
+ * @typedef {{kind:PropKind, x:number, z:number, size:number, rot:number}} MapFeature
+ * @typedef {Object} MapData
+ * @property {MapFeature[]} features
+ * @property {{x:number, z:number, r:number, base:number, h:number}[]} hills  cones: base radius r at height base, apex at base + h
+ * @property {{dist:number, x:number, z:number, bearing:number}[]} ranges     range stations
  */
 
 /** @returns {World} */
@@ -219,7 +228,14 @@ export function createWorld() {
   scene.add(grid);
 
   const props = new THREE.Group();
-  for (const p of makeProps()) if (p.bearing > 100 && p.bearing < 260) props.add(buildProp(p)); // keep the range clear
+  /** @type {MapFeature[]} */
+  const features = [];
+  for (const p of makeProps()) {
+    if (p.bearing <= 100 || p.bearing >= 260) continue; // keep the range clear
+    const g = buildProp(p);
+    props.add(g);
+    features.push({kind:p.kind, x:g.position.x, z:g.position.z, size:p.size, rot:g.rotation.y});
+  }
   /** @type {Target[]} */
   const targets = [];
   for (const t of RANGE_TARGETS) props.add(buildTarget(t, targets));
@@ -230,12 +246,17 @@ export function createWorld() {
   props.add(post);
   scene.add(props);
 
+  /** @type {{x:number, z:number, r:number, base:number, h:number}[]} */
+  const hills = [];
   const r = rng(7);
   for (let i = 0; i < 14; i++) {
     const b = r() * 360, d = 2600 + r() * 1200;
     const h = new THREE.Mesh(new THREE.ConeGeometry(300 + r() * 500, 80 + r() * 160, 9), M.hill);
     h.position.set(Math.sin(b * D) * d, 40, -Math.cos(b * D) * d);
     scene.add(h);
+    const g = /** @type {THREE.ConeGeometry} */ (h.geometry).parameters;
+    hills.push({x:h.position.x, z:h.position.z, r:g.radius, base:40 - g.height / 2, h:g.height});
   }
-  return {scene, props, ground, targets};
+  const map = {features, hills, ranges:RANGE_TARGETS.map((t) => ({dist:t.dist, x:Math.sin(t.bearing * D) * t.dist, z:-Math.cos(t.bearing * D) * t.dist, bearing:t.bearing}))};
+  return {scene, props, ground, targets, map};
 }
