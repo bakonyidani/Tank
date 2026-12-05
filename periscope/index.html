@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Commander's periscope</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: terse and instrument-like, a crew station rather than a web page
+   IDEA: the eyepiece of a tank commander's sight
+   PICTURE: the live 3D field seen through an elliptical eyepiece with a reticle
+   COLOUR and TYPE: gunmetal housing, pale phosphor-green marks, amber for where the phone points; Saira Condensed
+   LAYOUT: full-screen view, bearing tape on top, turret plot bottom left, readouts bottom right, controls bottom centre */
+:root{color-scheme:dark;--house:#070807;--mark:#b9f5c4;--dim:rgba(185,245,196,.6);--amber:#ffb23e;--panel:rgba(14,18,15,.82)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--house);color:var(--mark);font:500 16px/1.3 "Saira Condensed",system-ui,sans-serif;overflow:hidden;font-variant-numeric:tabular-nums;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#view{position:fixed;inset:0;touch-action:none}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+.eye{position:absolute;left:50%;top:50%;width:min(96vw,170vh);height:min(82vh,60vw);transform:translate(-50%,-50%);border-radius:50%;box-shadow:0 0 0 300vmax var(--house),inset 0 0 80px 30px rgba(0,0,0,.92),inset 0 0 0 3px #1c221d;pointer-events:none;background:radial-gradient(ellipse at center,rgba(150,200,140,0) 55%,rgba(10,40,15,.35))}
+@media (orientation:portrait){.eye{width:94vw;height:94vw}}
+#ret{position:absolute;left:50%;top:50%;width:min(58vmin,420px);height:min(58vmin,420px);transform:translate(-50%,-50%);pointer-events:none;overflow:visible}
+#ret *{vector-effect:non-scaling-stroke}
+#tape{position:absolute;left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);width:min(78vw,640px);height:46px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);pointer-events:none}
+.hud{position:absolute;bottom:max(10px,env(safe-area-inset-bottom));pointer-events:none}
+#plot{left:max(10px,env(safe-area-inset-left));width:96px;height:96px}
+#read{right:max(12px,env(safe-area-inset-right));text-align:right;font-size:15px;line-height:1.2}
+#read b{font-size:22px;font-weight:700;color:var(--mark)}
+#read span{color:var(--dim)}
+#ctl{position:absolute;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));display:flex;gap:8px}
+button{font:600 16px/1 "Saira Condensed",system-ui,sans-serif;color:var(--mark);background:var(--panel);border:1px solid rgba(185,245,196,.35);border-radius:10px;min-width:44px;min-height:44px;padding:0 14px;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+button:active{background:rgba(185,245,196,.18)}
+button.on{border-color:var(--amber);color:var(--amber)}
+#toast{position:absolute;left:50%;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 56px);transform:translateX(-50%);max-width:min(92vw,520px);background:var(--panel);border:1px solid rgba(255,178,62,.5);color:#ffd9a0;padding:8px 12px;border-radius:10px;font-size:15px;text-align:center;pointer-events:none;opacity:0;transition:opacity .3s}
+#toast.show{opacity:1}
+#start{position:absolute;inset:0;display:grid;place-items:center;background:rgba(4,6,5,.55);padding:16px}
+#start[hidden]{display:none}
+.card{max-width:400px;background:rgba(10,13,11,.94);border:1px solid rgba(185,245,196,.3);border-radius:16px;padding:22px 22px 18px;text-align:center}
+.card h1{margin:0 0 6px;font-size:34px;line-height:1.05;font-weight:700;text-wrap:balance}
+.card p{margin:0 0 16px;color:var(--dim);font-size:17px}
+.card .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.card .go{background:var(--mark);color:#08110a;border-color:var(--mark)}
+.card small{display:block;margin-top:12px;color:var(--dim);font-size:14px}
+@media (max-height:420px){#read{font-size:13px}#read b{font-size:18px}#plot{width:76px;height:76px}.card{padding:14px}.card h1{font-size:26px}.card p{margin-bottom:10px}}
+@media (max-width:520px) and (orientation:portrait){#ctl{bottom:calc(max(10px,env(safe-area-inset-bottom)) + 104px)}#toast{bottom:calc(max(10px,env(safe-area-inset-bottom)) + 160px)}}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+</head>
+<body>
+<div id="view">
+  <canvas id="gl"></canvas>
+  <div class="eye"></div>
+  <svg id="ret" viewBox="-100 -100 200 200" aria-hidden="true">
+    <g stroke="#b9f5c4" stroke-width="1.4" fill="none" opacity=".9">
+      <path d="M-96 0H-10M10 0H96M0 10V78M0 -78V-40"/>
+      <path d="M-6 6L0 0L6 6"/>
+      <path d="M-80 -3V3M-60 -3V3M-40 -4V4M-20 -3V3M20 -3V3M40 -4V4M60 -3V3M80 -3V3"/>
+      <path d="M-3 20H3M-4 40H4M-3 60H3"/>
+    </g>
+    <g fill="#b9f5c4" font-size="7" font-family="Saira Condensed,sans-serif" text-anchor="middle" opacity=".75">
+      <text x="-40" y="-8">4</text><text x="40" y="-8">4</text>
+    </g>
+  </svg>
+  <canvas id="tape"></canvas>
+  <svg id="plot" class="hud" viewBox="-50 -50 100 100" aria-label="Turret direction relative to hull">
+    <circle r="46" fill="rgba(14,18,15,.75)" stroke="rgba(185,245,196,.3)"/>
+    <text y="-36" fill="rgba(185,245,196,.6)" font-size="9" text-anchor="middle" font-family="Saira Condensed,sans-serif">FWD</text>
+    <rect x="-12" y="-20" width="24" height="40" rx="3" fill="none" stroke="rgba(185,245,196,.55)" stroke-width="1.5"/>
+    <line id="aimLine" x1="0" y1="0" x2="0" y2="-42" stroke="#ffb23e" stroke-width="1.5" stroke-dasharray="3 3"/>
+    <g id="turret">
+      <path id="fovWedge" fill="rgba(185,245,196,.14)"/>
+      <circle r="8" fill="#0d120e" stroke="#b9f5c4" stroke-width="1.5"/>
+      <line x1="0" y1="-8" x2="0" y2="-30" stroke="#b9f5c4" stroke-width="2.5" stroke-linecap="round"/>
+    </g>
+  </svg>
+  <div id="read" class="hud">
+    <div><span>AZ</span> <b id="az">000.0°</b></div>
+    <div id="mil">0000 mil</div>
+    <div><span>EL</span> <b id="el">+0.0°</b></div>
+    <div><span>RNG</span> <b id="rng">----</b></div>
+    <div id="mode">DRAG</div>
+  </div>
+  <div id="ctl">
+    <button id="bZero" aria-label="Turret to hull forward">Zero</button>
+    <button id="bZoom" aria-label="Change magnification">1×</button>
+    <button id="bSlew" class="on" aria-label="Toggle turret traverse limit">Traverse 40°/s</button>
+    <button id="bGyro" aria-label="Use gyro">Gyro</button>
+  </div>
+  <div id="toast" role="status"></div>
+  <div id="start">
+    <div class="card">
+      <h1>Commander's periscope</h1>
+      <p>Hold the phone up like a sight and turn your body to traverse the turret. Landscape works best.</p>
+      <div class="row">
+        <button id="sGyro" class="go">Use gyro</button>
+        <button id="sDrag">Drag to look</button>
+      </div>
+      <small id="sNote">Loading the scene…</small>
+    </div>
+  </div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+{
+const D = Math.PI / 180;
+const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
+
+/** @typedef {'idle'|'drag'|'gyro-wait'|'gyro'} Mode */
+/**
+ * @typedef {Object} Sight
+ * @property {Mode} mode
+ * @property {number} yaw      turret yaw (radians, three.js convention: + is left)
+ * @property {number} pitch    sight elevation (radians)
+ * @property {number} aimYaw   where the phone / finger wants the turret
+ * @property {number} aimPitch
+ * @property {number} smYaw    smoothed aim
+ * @property {number} smPitch
+ * @property {number} zeroYaw  raw gyro yaw that maps to hull forward
+ * @property {number} rawYaw
+ * @property {boolean} gotGyro
+ * @property {number} zoomIdx
+ * @property {boolean} slew    limit traverse speed like a real turret drive
+ */
+
+/** @type {Sight} */
+const st = {mode:'idle', yaw:0, pitch:0, aimYaw:0, aimPitch:0, smYaw:0, smPitch:0, zeroYaw:0, rawYaw:0, gotGyro:false, zoomIdx:0, slew:true};
+const ZOOMS = [{label:'1×', fov:50}, {label:'3×', fov:17}, {label:'8×', fov:6.5}];
+const LIM = {pitchMin:-12 * D, pitchMax:35 * D, traverse:40 * D, elevate:20 * D};
+const EYE_HEIGHT = 2.7;
+
+/** @param {number} v @param {number} a @param {number} b */
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+/** @param {number} a wrap to -PI..PI */
+const wrap = (a) => ((a + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+/** @param {number} yaw @returns {number} compass bearing in degrees */
+const bearing = (yaw) => ((-yaw / D) % 360 + 360) % 360;
+
+/** @param {number} seed */
+function rng(seed) {
+  return () => {
+    seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+/* ---------- renderer and scene ---------- */
+const canvas = /** @type {HTMLCanvasElement} */ ($('gl'));
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+const scene = new THREE.Scene();
+const HAZE = 0xb4c2c0;
+scene.background = new THREE.Color(HAZE);
+scene.fog = new THREE.Fog(HAZE, 250, 4200);
+const camera = new THREE.PerspectiveCamera(ZOOMS[0].fov, 1, 0.1, 6000);
+camera.rotation.order = 'YXZ';
+camera.position.set(0, EYE_HEIGHT, 0);
+
+scene.add(new THREE.HemisphereLight(0xe4edff, 0x4d4a30, 1.3));
+const sun = new THREE.DirectionalLight(0xfff4e0, 1.8);
+sun.position.set(400, 600, 250);
+scene.add(sun);
+
+/** @param {number} c */
+const lambert = (c) => new THREE.MeshLambertMaterial({color:c});
+const M = {ground:lambert(0x707a4c), wall:lambert(0x9a8f7c), roof:lambert(0x7a3e2e), leaf:lambert(0x3e5a33), trunk:lambert(0x4a3a2a),
+  silo:lambert(0xa3a9ac), tower:lambert(0x7d8074), tank:lambert(0x575c37), rock:lambert(0x77726a), red:lambert(0xd8392b), white:lambert(0xf0f0ea), hill:lambert(0x66704c)};
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000), M.ground);
+ground.rotation.x = -Math.PI / 2;
+scene.add(ground);
+const grid = new THREE.GridHelper(6000, 150, 0x3e4528, 0x3e4528);
+grid.position.y = 0.02;
+/** @type {THREE.Material} */ (grid.material).transparent = true;
+/** @type {THREE.Material} */ (grid.material).opacity = 0.35;
+scene.add(grid);
+
+/**
+ * @param {THREE.Group} g @param {THREE.BufferGeometry} geo @param {THREE.Material} mat
+ * @param {number} x @param {number} y @param {number} z
+ */
+function part(g, geo, mat, x, y, z) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  g.add(m);
+  return m;
+}
+
+/** @typedef {'house'|'tree'|'silo'|'tower'|'tank'|'rock'} Kind */
+/** @typedef {{kind:Kind, bearing:number, dist:number, size:number}} Prop */
+
+/** @param {Prop} p */
+function buildProp(p) {
+  const g = new THREE.Group();
+  const s = p.size;
+  if (p.kind === 'house') {
+    part(g, new THREE.BoxGeometry(8 * s, 5 * s, 8 * s), M.wall, 0, 2.5 * s, 0);
+    part(g, new THREE.ConeGeometry(6 * s, 3.5 * s, 4), M.roof, 0, 6.75 * s, 0).rotation.y = Math.PI / 4;
+  } else if (p.kind === 'tree') {
+    part(g, new THREE.CylinderGeometry(0.3 * s, 0.4 * s, 3 * s, 6), M.trunk, 0, 1.5 * s, 0);
+    part(g, new THREE.ConeGeometry(2.6 * s, 8 * s, 7), M.leaf, 0, 7 * s, 0);
+  } else if (p.kind === 'silo') {
+    part(g, new THREE.CylinderGeometry(3 * s, 3 * s, 14 * s, 16), M.silo, 0, 7 * s, 0);
+    part(g, new THREE.ConeGeometry(3.2 * s, 2.5 * s, 16), M.roof, 0, 15.25 * s, 0);
+  } else if (p.kind === 'tower') {
+    part(g, new THREE.BoxGeometry(2.4 * s, 22 * s, 2.4 * s), M.tower, 0, 11 * s, 0);
+    part(g, new THREE.BoxGeometry(5 * s, 3 * s, 5 * s), M.tower, 0, 23.5 * s, 0);
+  } else if (p.kind === 'tank') {
+    part(g, new THREE.BoxGeometry(3.6, 1.8, 7), M.tank, 0, 1.3, 0);
+    part(g, new THREE.BoxGeometry(3, 1.3, 3.4), M.tank, 0, 2.85, 0.4);
+    part(g, new THREE.CylinderGeometry(0.14, 0.14, 5, 8), M.tank, 0, 2.95, -3.6).rotation.x = Math.PI / 2;
+  } else {
+    part(g, new THREE.DodecahedronGeometry(2.4 * s), M.rock, 0, 0.8 * s, 0).scale.set(1.3, 0.6, 1);
+  }
+  g.position.set(Math.sin(p.bearing * D) * p.dist, 0, -Math.cos(p.bearing * D) * p.dist);
+  g.rotation.y = p.bearing * 7 * D;
+  return g;
+}
+
+/** @returns {Prop[]} */
+function makeProps() {
+  const r = rng(1944);
+  /** @type {Kind[]} */
+  const kinds = ['house', 'tree', 'tree', 'silo', 'tower', 'tank', 'tank', 'rock'];
+  /** @type {Prop[]} */
+  const out = [];
+  for (let i = 0; i < 60; i++) {
+    out.push({kind:kinds[Math.floor(r() * kinds.length)], bearing:r() * 360, dist:30 * Math.pow(1800 / 30, r()), size:0.8 + r() * 0.6});
+  }
+  return out;
+}
+
+const props = new THREE.Group();
+for (const p of makeProps()) props.add(buildProp(p));
+// aiming post: red and white pole 50 m straight ahead (bearing 000)
+{
+  const post = new THREE.Group();
+  for (let i = 0; i < 6; i++) part(post, new THREE.CylinderGeometry(0.12, 0.12, 0.8, 8), i % 2 ? M.white : M.red, 0, 0.4 + i * 0.8, 0);
+  post.position.set(0, 0, -50);
+  props.add(post);
+}
+scene.add(props);
+
+// distant hills for a horizon
+{
+  const r = rng(7);
+  for (let i = 0; i < 14; i++) {
+    const b = r() * 360, d = 2600 + r() * 1200;
+    const h = new THREE.Mesh(new THREE.ConeGeometry(300 + r() * 500, 80 + r() * 160, 9), M.hill);
+    h.position.set(Math.sin(b * D) * d, 40, -Math.cos(b * D) * d);
+    scene.add(h);
+  }
+}
+
+/* ---------- HUD ---------- */
+const tape = /** @type {HTMLCanvasElement} */ ($('tape'));
+const tctx = /** @type {CanvasRenderingContext2D} */ (tape.getContext('2d'));
+/** @type {Record<number,string>} */
+const CARD = {0:'N', 45:'NE', 90:'E', 135:'SE', 180:'S', 225:'SW', 270:'W', 315:'NW'};
+
+/** @param {number} brg turret bearing @param {number} aimBrg where the phone points */
+function drawTape(brg, aimBrg) {
+  const w = tape.clientWidth, h = tape.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (tape.width !== Math.round(w * dpr)) { tape.width = Math.round(w * dpr); tape.height = Math.round(h * dpr); }
+  const c = tctx;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, w, h);
+  const span = 90, ppd = w / span;
+  c.strokeStyle = 'rgba(185,245,196,.85)';
+  c.fillStyle = '#b9f5c4';
+  c.lineWidth = 1;
+  c.font = '600 14px "Saira Condensed", sans-serif';
+  c.textAlign = 'center';
+  for (let d = Math.floor((brg - span / 2) / 5) * 5; d <= brg + span / 2; d += 5) {
+    const x = w / 2 + (d - brg) * ppd;
+    const n = ((d % 360) + 360) % 360;
+    const major = n % 15 === 0;
+    c.beginPath();
+    c.moveTo(x, h - 2);
+    c.lineTo(x, h - (major ? 14 : 7));
+    c.stroke();
+    if (major) c.fillText(CARD[n] || String(n).padStart(3, '0'), x, h - 19);
+  }
+  let off = ((aimBrg - brg + 540) % 360) - 180;
+  if (st.slew && Math.abs(off) > 0.5) {
+    const x = w / 2 + clamp(off, -span / 2 + 2, span / 2 - 2) * ppd;
+    c.fillStyle = '#ffb23e';
+    c.beginPath(); c.moveTo(x, h - 2); c.lineTo(x - 6, h - 10); c.lineTo(x + 6, h - 10); c.fill();
+  }
+  c.fillStyle = '#b9f5c4';
+  c.beginPath(); c.moveTo(w / 2, 9); c.lineTo(w / 2 - 6, 0); c.lineTo(w / 2 + 6, 0); c.fill();
+}
+
+const el = {az:$('az'), mil:$('mil'), elv:$('el'), rng:$('rng'), mode:$('mode'), turret:$('turret'), aim:$('aimLine'), wedge:$('fovWedge'), toast:$('toast')};
+
+function updateWedge() {
+  const v = camera.fov * D;
+  const hf = Math.min(170 * D, 2 * Math.atan(Math.tan(v / 2) * camera.aspect));
+  const r = 40, a = hf / 2;
+  el.wedge.setAttribute('d', `M0 0L${(-Math.sin(a) * r).toFixed(1)} ${(-Math.cos(a) * r).toFixed(1)}A${r} ${r} 0 0 1 ${(Math.sin(a) * r).toFixed(1)} ${(-Math.cos(a) * r).toFixed(1)}Z`);
+}
+
+/** @type {number|undefined} */
+let toastTimer;
+/** @param {string} msg @param {number} [ms] */
+function toast(msg, ms = 4500) {
+  el.toast.textContent = msg;
+  el.toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => el.toast.classList.remove('show'), ms);
+}
+
+/** @param {Mode} m */
+function setMode(m) {
+  st.mode = m;
+  el.mode.textContent = m === 'gyro' ? 'GYRO · drag to nudge' : m === 'gyro-wait' ? 'GYRO · waiting' : 'DRAG';
+  $('bGyro').classList.toggle('on', m === 'gyro');
+}
+
+/* ---------- gyro ---------- */
+const qDev = new THREE.Quaternion(), qTmp = new THREE.Quaternion();
+const qFix = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2); // camera looks out of the back of the phone
+const eIn = new THREE.Euler(), eOut = new THREE.Euler(0, 0, 0, 'YXZ');
+const zAxis = new THREE.Vector3(0, 0, 1);
+
+function screenAngle() {
+  const o = screen.orientation;
+  return o && typeof o.angle === 'number' ? o.angle : Number(/** @type {any} */ (window).orientation) || 0;
+}
+
+/** @param {DeviceOrientationEvent} e */
+function onOrient(e) {
+  if (e.alpha == null || e.beta == null || e.gamma == null) return;
+  eIn.set(e.beta * D, e.alpha * D, -e.gamma * D, 'YXZ');
+  qDev.setFromEuler(eIn).multiply(qFix).multiply(qTmp.setFromAxisAngle(zAxis, -screenAngle() * D));
+  eOut.setFromQuaternion(qDev, 'YXZ');
+  st.rawYaw = eOut.y;
+  if (!st.gotGyro) {
+    st.gotGyro = true;
+    st.zeroYaw = eOut.y - st.aimYaw; // keep the current aim when gyro takes over
+    setMode('gyro');
+    toast('Gyro live. Turn to traverse; tap Zero to set hull forward.', 3500);
+  }
+  if (st.mode !== 'gyro') return;
+  st.aimYaw = eOut.y - st.zeroYaw;
+  st.aimPitch = clamp(eOut.x, LIM.pitchMin, LIM.pitchMax);
+}
+
+/** @param {string} why */
+function gyroFallback(why) {
+  setMode('drag');
+  toast(why + ' Drag to look instead.', 7000);
+}
+
+async function startGyro() {
+  $('start').hidden = true;
+  const DOE = /** @type {any} */ (window).DeviceOrientationEvent;
+  if (!DOE) { gyroFallback('This browser has no orientation sensor.'); return; }
+  if (typeof DOE.requestPermission === 'function') {
+    try {
+      const res = await DOE.requestPermission();
+      if (res !== 'granted') { gyroFallback('Motion access was not granted.'); return; }
+    } catch (err) {
+      gyroFallback('Motion access is blocked on this page (' + /** @type {Error} */ (err).name + ').');
+      return;
+    }
+  }
+  window.removeEventListener('deviceorientation', onOrient);
+  window.addEventListener('deviceorientation', onOrient);
+  if (st.gotGyro) { st.zeroYaw = st.rawYaw - st.aimYaw; setMode('gyro'); return; }
+  setMode('gyro-wait');
+  window.setTimeout(() => {
+    if (!st.gotGyro) gyroFallback('No motion readings are reaching this page.');
+  }, 1800);
+}
+
+/* ---------- touch / mouse drag ---------- */
+/** @type {{id:number, x:number, y:number}|null} */
+let drag = null;
+const view = $('view');
+view.addEventListener('pointerdown', (e) => {
+  if (/** @type {HTMLElement} */ (e.target).closest('button,#start')) return;
+  drag = {id:e.pointerId, x:e.clientX, y:e.clientY};
+  view.setPointerCapture(e.pointerId);
+});
+view.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  drag.x = e.clientX; drag.y = e.clientY;
+  const k = camera.fov * D / Math.max(320, window.innerHeight) * 1.1;
+  if (st.mode === 'gyro') {
+    st.zeroYaw += dx * k;
+    st.aimYaw -= dx * k;
+  } else {
+    if (st.mode === 'idle') setMode('drag');
+    st.aimYaw -= dx * k;
+    st.aimPitch = clamp(st.aimPitch - dy * k, LIM.pitchMin, LIM.pitchMax);
+  }
+});
+const endDrag = () => { drag = null; };
+view.addEventListener('pointerup', endDrag);
+view.addEventListener('pointercancel', endDrag);
+
+/* ---------- buttons ---------- */
+$('sGyro').addEventListener('click', startGyro);
+$('sDrag').addEventListener('click', () => { $('start').hidden = true; setMode('drag'); toast('Drag across the view to traverse and elevate.', 3000); });
+$('bGyro').addEventListener('click', () => {
+  if (st.mode === 'gyro') { setMode('drag'); toast('Gyro off. Drag to look.', 2500); }
+  else startGyro();
+});
+$('bZero').addEventListener('click', () => {
+  if (st.mode === 'gyro') { st.zeroYaw = st.rawYaw; st.aimYaw = 0; }
+  else { st.aimYaw = Math.round(st.yaw / (2 * Math.PI)) * 2 * Math.PI; st.aimPitch = 0; }
+  toast(st.mode === 'gyro' ? 'Hull forward set to where you face now.' : 'Turret returning to hull forward.', 2500);
+});
+$('bZoom').addEventListener('click', () => {
+  st.zoomIdx = (st.zoomIdx + 1) % ZOOMS.length;
+  camera.fov = ZOOMS[st.zoomIdx].fov;
+  camera.updateProjectionMatrix();
+  $('bZoom').textContent = ZOOMS[st.zoomIdx].label;
+  updateWedge();
+});
+$('bSlew').addEventListener('click', () => {
+  st.slew = !st.slew;
+  $('bSlew').classList.toggle('on', st.slew);
+  $('bSlew').textContent = st.slew ? 'Traverse 40°/s' : 'Traverse free';
+});
+
+/* ---------- loop ---------- */
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  updateWedge();
+}
+window.addEventListener('resize', resize);
+resize();
+
+const ray = new THREE.Raycaster();
+const centre = new THREE.Vector2(0, 0);
+const rayTargets = [props, ground];
+let frameNo = 0;
+let last = performance.now();
+
+/** @param {number} t */
+function frame(t) {
+  const dt = Math.min(0.1, (t - last) / 1000);
+  last = t;
+  // light smoothing of the raw aim, then the turret drive
+  const s = 1 - Math.exp(-dt * 14);
+  st.smYaw += wrap(st.aimYaw - st.smYaw) * s;
+  st.smPitch += (st.aimPitch - st.smPitch) * s;
+  if (st.slew) {
+    st.yaw += clamp(wrap(st.smYaw - st.yaw), -LIM.traverse * dt, LIM.traverse * dt);
+    st.pitch += clamp(st.smPitch - st.pitch, -LIM.elevate * dt, LIM.elevate * dt);
+  } else {
+    st.yaw = st.smYaw;
+    st.pitch = st.smPitch;
+  }
+  camera.rotation.set(st.pitch, st.yaw, 0);
+
+  const brg = bearing(st.yaw), aimBrg = bearing(st.aimYaw);
+  drawTape(brg, aimBrg);
+  el.az.textContent = brg.toFixed(1).padStart(5, '0') + '°';
+  el.mil.textContent = String(Math.round(brg * 6400 / 360) % 6400).padStart(4, '0') + ' mil';
+  const pd = st.pitch / D;
+  el.elv.textContent = (pd >= 0 ? '+' : '−') + Math.abs(pd).toFixed(1) + '°';
+  el.turret.setAttribute('transform', `rotate(${brg.toFixed(2)})`);
+  el.aim.setAttribute('transform', `rotate(${aimBrg.toFixed(2)})`);
+  el.aim.style.display = st.slew && Math.abs(((aimBrg - brg + 540) % 360) - 180) > 0.5 ? '' : 'none';
+
+  if (frameNo++ % 6 === 0) {
+    camera.updateMatrixWorld();
+    ray.setFromCamera(centre, camera);
+    const hit = ray.intersectObjects(rayTargets, true)[0];
+    el.rng.textContent = hit && hit.distance < 4000 ? String(Math.round(hit.distance)).padStart(4, '0') + ' m' : '----';
+  }
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+$('sNote').textContent = 'Gyro needs your OK on iPhone. Drag works everywhere.';
+}
+</script>
+</body>
+</html>
