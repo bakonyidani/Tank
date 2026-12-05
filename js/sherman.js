@@ -358,10 +358,10 @@ export function buildSherman() {
   }
 
   // Gunner's M4 periscope head on the roof, front right.
-  // Kept low so it does not block the commander's front vision block behind it.
-  add(turret, new THREE.BoxGeometry(0.16, 0.14, 0.2), M.steel, 0.42, 0.62, -0.42);
-  add(turret, new THREE.BoxGeometry(0.13, 0.07, 0.01), M.glass, 0.42, 0.64, -0.525);
-  mount(turret, 'gunnerPeriscope', 0.42, 0.64, -0.54, 0, STATION_COLORS.gunner, mounts, markers);
+  // Kept low and outboard of the vane sight, so neither blocks the other's view.
+  add(turret, new THREE.BoxGeometry(0.16, 0.14, 0.2), M.steel, 0.6, 0.71, -0.42);
+  add(turret, new THREE.BoxGeometry(0.13, 0.07, 0.01), M.glass, 0.6, 0.72, -0.525);
+  mount(turret, 'gunnerPeriscope', 0.6, 0.72, -0.54, 0, STATION_COLORS.gunner, mounts, markers);
 
   // Commander's vane sight: a single blade on a post, dead ahead of the front vision block and parallel to the bore.
   // Its tip sits just under the block's line of sight, so laying the blade on a target points the gun at it.

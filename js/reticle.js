@@ -41,6 +41,6 @@ export function buildReticle(fovDeg) {
 
   return `<svg viewBox="${-R} ${-R} ${2 * R} ${2 * R}" class="ret" aria-hidden="true">
 <g stroke="#0b0d08" stroke-width="1.3" vector-effect="non-scaling-stroke" fill="none" style="vector-effect:non-scaling-stroke">${p.filter((s) => s.startsWith('<line')).join('')}</g>
-<g fill="#0b0d08" font-size="6" font-family="Saira Condensed, sans-serif">${p.filter((s) => s.startsWith('<text')).join('')}</g>
+<g fill="#0b0d08" font-size="${(R * 0.08).toFixed(1)}" font-family="Saira Condensed, sans-serif">${p.filter((s) => s.startsWith('<text')).join('')}</g>
 </svg>`;
 }

@@ -13,6 +13,7 @@ const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.get
 
 /** @typedef {'commander'|'gunner'|'driver'|'bowGunner'|'outside'} StationId */
 /** @typedef {'main'|'coax'} Weapon */
+/** @typedef {'periscope'|'telescope'} GunnerSight */
 
 /**
  * @typedef {Object} TankState
@@ -30,7 +31,7 @@ const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.get
  * @property {StationId} station
  * @property {TankState} tank
  * @property {{block:number}} commander
- * @property {{weapon:Weapon}} gunner
+ * @property {{weapon:Weapon, sight:GunnerSight}} gunner
  */
 
 /** @type {{id:StationId, label:string, ready:boolean}[]} */
@@ -47,6 +48,7 @@ const BLOCK_HFOV = 70;      // cupola vision block, unity. Blocks are 60° apart
 const BLOCK_TILT = -3;      // blocks look very slightly down
 const PERISCOPE_HFOV = 50;  // gunner's M4A1 periscope, unity window
 const TELESCOPE_FOV = 9;    // M38A2 telescope in the periscope: 1.44×, 9° true field
+const M70_FOV = 12.3;       // M70 direct-sight telescope on the gun: 3×, 12°19′ true field
 const GUN_LIMITS = {min:-10, max:25};
 const TRAVERSE = {maxRate:24, accel:60}; // 360° in 15 s under power; hydraulic spool-up ~0.4 s
 const ELEVATE = {maxRate:4, accel:20};   // hand-wheel elevation, deg/s
@@ -56,7 +58,7 @@ const game = {
   station:'commander',
   tank:{x:0, z:0, heading:0, turretDeg:0, gunDeg:0, traverseRate:0, elevateRate:0},
   commander:{block:0},
-  gunner:{weapon:'main'}
+  gunner:{weapon:'main', sight:'periscope'}
 };
 
 /* ---------- three.js setup ---------- */
@@ -94,7 +96,7 @@ function applyTank(t) {
 
 /** Commander: one wide vision-block slit, centred. @param {number} W @param {number} H @returns {Rect} */
 function blockRect(W, H) {
-  const top = 50, ratio = 3;
+  const top = 40, ratio = 3;
   const w = Math.round(Math.min(W * 0.7, (H - top - 90) * ratio, 1100));
   const h = Math.round(w / ratio);
   return {x:Math.round((W - w) / 2), y:Math.round(top + (H - top - h) / 2 - H * 0.03), w, h};
@@ -103,7 +105,8 @@ function blockRect(W, H) {
 /**
  * Gunner: unity periscope window on the left, telescope circle (right eye) beside it.
  * Leaves the left edge for the elevation handle and the bottom for the other controls.
- * @param {number} W @param {number} H @returns {{win:Rect, scope:Rect}}
+ * In telescope mode the M70 gets one big circle in the same area.
+ * @param {number} W @param {number} H @returns {{win:Rect, scope:Rect, tele:Rect}}
  */
 function gunnerRects(W, H) {
   const x0 = 124, x1 = W - 16, y0 = 60, y1 = H - 82, gap = 14; // clear of the orientation icon, readouts and thumb controls
@@ -115,7 +118,8 @@ function gunnerRects(W, H) {
   const cy = y0 + ah / 2;
   return {
     win:{x:left, y:Math.round(cy - wh / 2), w:ww, h:wh},
-    scope:{x:left + ww + gap, y:Math.round(cy - d / 2), w:d, h:d}
+    scope:{x:left + ww + gap, y:Math.round(cy - d / 2), w:d, h:d},
+    tele:{x:Math.round(x0 + (aw - ah) / 2), y:y0, w:ah, h:ah}
   };
 }
 
@@ -133,6 +137,8 @@ function layout() {
   place($('frame'), rects.block);
   place($('gWin'), rects.win);
   place($('gScope'), rects.scope);
+  place($('gTele'), rects.tele);
+  placeTag();
   const mid = rects.block.y + rects.block.h / 2 + 'px';
   Object.assign($('prev').style, {left:Math.max(8, rects.block.x - 74) + 'px', top:mid});
   Object.assign($('next').style, {left:Math.min(W - 64, rects.block.x + rects.block.w + 18) + 'px', top:mid, right:'auto'});
@@ -146,14 +152,26 @@ $('rotateOk').addEventListener('click', () => { rotateDismissed = true; layout()
 /* ---------- station switching ---------- */
 const icon = createOrientation($('orient'));
 
-function renderTabs() {
-  $('tabs').innerHTML = STATIONS.map((s) =>
-    `<button data-st="${s.id}" class="${s.id === game.station ? 'on' : ''}" ${s.ready ? '' : 'disabled title="Coming next"'}>${s.label}</button>`).join('');
+/* Popups: station switch and help. Close on the Close button or a tap outside the card. */
+/** @param {string} id @param {boolean} open */
+function popup(id, open) { $(id).hidden = !open; }
+for (const el of document.querySelectorAll('.pop')) {
+  el.addEventListener('click', (e) => {
+    const t = /** @type {HTMLElement} */ (e.target);
+    if (t === el || t.closest('[data-close]')) /** @type {HTMLElement} */ (el).hidden = true;
+  });
 }
-$('tabs').addEventListener('click', (e) => {
+$('helpBtn').addEventListener('click', () => popup('helpPop', true));
+$('stBtn').addEventListener('click', () => {
+  $('stList').innerHTML = STATIONS.map((s) =>
+    `<button data-st="${s.id}" class="${s.id === game.station ? 'on' : ''}" ${s.ready ? '' : 'disabled'}>${s.label}${s.ready ? '' : '<small>coming</small>'}</button>`).join('');
+  popup('stPop', true);
+});
+$('stList').addEventListener('click', (e) => {
   const b = /** @type {HTMLElement} */ (e.target).closest('button');
   if (!b || /** @type {HTMLButtonElement} */ (b).disabled) return;
   setStation(/** @type {StationId} */ (b.dataset.st));
+  popup('stPop', false);
 });
 
 /** @param {StationId} id */
@@ -165,7 +183,7 @@ function setStation(id) {
     orbit.target.set(game.tank.x, 1.5, game.tank.z);
     orbit.update();
   }
-  renderTabs();
+  $('stBtn').textContent = (STATIONS.find((s) => s.id === id)?.label || id) + ' ▾';
 }
 
 /* ---------- commander controls ---------- */
@@ -188,16 +206,27 @@ const gunElevate = createHandle($('gElev'), 'y');
 $('gScope').insertAdjacentHTML('beforeend', buildReticle(TELESCOPE_FOV));
 
 function renderWeapon() {
-  for (const b of document.querySelectorAll('#gWeapon button')) {
-    b.classList.toggle('on', /** @type {HTMLElement} */ (b).dataset.w === game.gunner.weapon);
-  }
+  $('gWeapon').dataset.w = game.gunner.weapon;
 }
-$('gWeapon').addEventListener('click', (e) => {
-  const b = /** @type {HTMLElement} */ (e.target).closest('button');
-  if (!b) return;
-  game.gunner.weapon = /** @type {Weapon} */ (b.dataset.w);
+$('gWeapon').addEventListener('click', () => {
+  game.gunner.weapon = game.gunner.weapon === 'main' ? 'coax' : 'main';
   renderWeapon();
 });
+
+/* Tap a sight to move your eye to the other one. */
+$('gTele').insertAdjacentHTML('beforeend', buildReticle(M70_FOV));
+function setSight(/** @type {GunnerSight} */ s) {
+  game.gunner.sight = s;
+  document.body.dataset.sight = s;
+  $('gTag').textContent = s === 'periscope' ? 'M4A1 periscope · M38A2 1.44× · tap for M70' : 'M70 telescope 3× · tap for periscope';
+  placeTag();
+}
+function placeTag() {
+  const r = game.gunner.sight === 'periscope' ? rects.win : rects.tele;
+  Object.assign($('gTag').style, {left:r.x + 'px', top:(r.y - 22) + 'px'});
+}
+for (const id of ['gWin', 'gScope']) $(id).addEventListener('click', () => setSight('telescope'));
+$('gTele').addEventListener('click', () => setSight('periscope'));
 /** @type {number|undefined} */
 let toastTimer;
 $('gFire').addEventListener('click', () => {
@@ -301,9 +330,13 @@ function frame(now) {
   if (game.station === 'commander') {
     renderView('commander' + game.commander.block, rects.block, BLOCK_HFOV, BLOCK_TILT);
   } else if (game.station === 'gunner') {
-    // The periscope head is linked to the gun, so both views follow elevation.
-    renderView('gunnerPeriscope', rects.win, PERISCOPE_HFOV, game.tank.gunDeg);
-    renderView('gunnerPeriscope', rects.scope, TELESCOPE_FOV, game.tank.gunDeg);
+    if (game.gunner.sight === 'periscope') {
+      // The periscope head is linked to the gun, so both views follow elevation.
+      renderView('gunnerPeriscope', rects.win, PERISCOPE_HFOV, game.tank.gunDeg);
+      renderView('gunnerPeriscope', rects.scope, TELESCOPE_FOV, game.tank.gunDeg);
+    } else {
+      renderView('gunnerTelescope', rects.tele, M70_FOV, 0); // mounted on the gun itself
+    }
   } else {
     orbit.update();
     renderer.render(world.scene, orbitCam);
@@ -314,5 +347,6 @@ function frame(now) {
 
 layout();
 renderWeapon();
+setSight('periscope');
 setStation('commander');
 requestAnimationFrame(frame);

@@ -11,17 +11,29 @@
    IDEA: the commander's seat under the vision cupola, steel all round, light only through the block
    PICTURE: the live view through one rectangular unity vision block, centred
    COLOUR and TYPE: dark painted steel, olive drab, pale stencil white, amber for the active block; Saira Condensed
-   LAYOUT: station tabs on top, the slit in the middle with ‹ › either side, orientation icon bottom left, readouts bottom right */
+   LAYOUT: small station switch top middle, help top right, the sight in the middle, thumb controls along the bottom */
 :root{color-scheme:dark;--steel:#15170f;--ink:#e6ebd2;--dim:rgba(230,235,210,.62);--amber:#ffb23e;--panel:rgba(30,34,20,.86)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;overflow:hidden;touch-action:none;color:var(--ink);font:500 16px/1.3 "Saira Condensed",system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 body{background:radial-gradient(ellipse 70% 60% at 50% 45%,#2a2d1f 0%,#17190f 55%,#0b0c07 100%)}
 body[data-station=outside]{background:#b4c2c0}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block}
-#tabs{position:fixed;top:max(6px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:2px;background:var(--panel);padding:3px;border-radius:9px;max-width:calc(100vw - 16px);overflow-x:auto}
-#tabs button{min-height:30px;padding:0 9px;border:0;border-radius:7px;background:transparent;color:var(--dim);font:600 14px/1 "Saira Condensed",sans-serif;white-space:nowrap;cursor:pointer}
-#tabs button.on{background:var(--ink);color:#15170f}
-#tabs button:disabled{opacity:.4;cursor:default}
+#stBtn{position:fixed;top:max(4px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);min-height:30px;padding:0 12px;border:0;border-radius:0 0 10px 10px;background:rgba(30,34,20,.7);color:var(--dim);font:600 14px/1 "Saira Condensed",sans-serif;letter-spacing:.02em;cursor:pointer}
+.pop{position:fixed;inset:0;background:rgba(5,6,3,.6);display:grid;place-items:center;padding:12px;z-index:10}
+.pop[hidden]{display:none}
+.card{background:#1d2014;border:1px solid rgba(230,235,210,.25);border-radius:14px;padding:14px 16px;max-width:min(560px,94vw);max-height:88vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+.card h2{margin:0 0 8px;font-size:24px;line-height:1.1}
+.card h3{margin:12px 0 4px;font-size:18px;color:var(--amber)}
+.card p,.card li{margin:0 0 6px;font-size:16px;line-height:1.4;color:rgba(230,235,210,.88)}
+.card ul{margin:0;padding-left:18px}
+.card .x{float:right;min-width:44px;min-height:36px;border:1px solid rgba(230,235,210,.3);border-radius:9px;background:transparent;color:var(--ink);font:600 15px/1 "Saira Condensed",sans-serif;cursor:pointer}
+.card code{color:var(--amber);font:inherit;font-weight:700}
+#stList{display:grid;gap:6px;min-width:220px}
+#stList button{min-height:44px;border-radius:10px;border:1px solid rgba(230,235,210,.25);background:rgba(255,255,255,.04);color:var(--ink);font:600 17px/1 "Saira Condensed",sans-serif;text-align:left;padding:0 14px;cursor:pointer}
+#stList button.on{border-color:var(--amber);color:var(--amber)}
+#stList button:disabled{opacity:.4;cursor:default}
+#stList small{float:right;color:var(--dim);font-size:13px;margin-top:2px}
+#helpBtn{min-width:36px;min-height:36px;border-radius:50%;border:1px solid rgba(230,235,210,.35);background:var(--panel);color:var(--ink);font:700 18px/1 "Saira Condensed",sans-serif;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 #frame{position:fixed;pointer-events:none;border-radius:4px;box-shadow:0 0 0 10px #22251a,0 0 0 12px #0a0b07,0 10px 40px 14px rgba(0,0,0,.7),inset 0 0 26px 8px rgba(0,0,0,.6);background:linear-gradient(180deg,rgba(70,110,90,.10),rgba(20,50,40,.22))}
 #frame.blink{animation:blink .16s ease-out}
@@ -32,7 +44,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-
 #next{right:calc(max(10px,env(safe-area-inset-right)))}
 #orient{position:fixed;left:max(10px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));width:min(26vh,120px);height:min(26vh,120px);background:var(--panel);border-radius:50%;padding:6px}
 #orient svg{width:100%;height:100%;display:block;overflow:visible}
-#info{position:fixed;right:max(12px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));text-align:right;display:grid;gap:6px;justify-items:end}
+#info{position:fixed;right:max(12px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));text-align:right;display:flex;gap:8px;align-items:flex-start}
 #info .read{background:var(--panel);padding:6px 10px;border-radius:10px;font-size:16px;line-height:1.25}
 #info .read b{font-weight:700;color:var(--amber)}
 #info .read span{color:var(--dim)}
@@ -52,9 +64,20 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-
 #gScope .ret{position:absolute;inset:0;width:100%;height:100%}
 #gScope .ret text{paint-order:stroke;stroke:rgba(220,225,200,.35);stroke-width:.4px}
 #gMid{position:fixed;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center}
-#gWeapon{display:flex;background:var(--panel);border-radius:10px;padding:3px;gap:2px}
-#gWeapon button{min-height:44px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--dim);font:600 15px/1 "Saira Condensed",sans-serif;cursor:pointer}
-#gWeapon button.on{background:var(--ink);color:#15170f}
+#gWeapon{position:relative;width:74px;height:62px;border:0;border-radius:8px;background:linear-gradient(#2b2f22,#1a1d12);box-shadow:inset 0 0 0 1px rgba(230,235,210,.2),0 3px 8px rgba(0,0,0,.5);cursor:pointer;padding:0}
+#gWeapon .lbl{position:absolute;left:0;right:0;font:700 11px/1 "Saira Condensed",sans-serif;letter-spacing:.06em;color:rgba(230,235,210,.45);text-align:center}
+#gWeapon .t{top:5px}#gWeapon .b{bottom:5px}
+#gWeapon[data-w=main] .t,#gWeapon[data-w=coax] .b{color:var(--amber)}
+#gWeapon .nut{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#e9ecef,#7a7f85 60%,#3d4146);box-shadow:0 0 0 3px #50555b,0 1px 3px rgba(0,0,0,.6)}
+#gWeapon .lever{position:absolute;left:50%;top:50%;width:7px;height:20px;margin-left:-3.5px;border-radius:4px;background:linear-gradient(90deg,#8d9298,#f2f4f6 45%,#9aa0a6);transform-origin:50% 0;transform:rotate(180deg);transition:transform .12s cubic-bezier(.5,1.8,.6,1)}
+#gWeapon .lever::after{content:"";position:absolute;left:50%;bottom:-4px;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#9aa0a6)}
+#gWeapon[data-w=coax] .lever{transform:rotate(0deg)}
+#gTele{border-radius:50%;background:radial-gradient(closest-side,transparent 95%,rgba(0,0,0,.85) 98%,#24271b 100%);box-shadow:0 0 0 8px #24271b,0 0 0 10px #0a0b07,0 8px 30px 10px rgba(0,0,0,.6)}
+#gTele .ret{position:absolute;inset:0;width:100%;height:100%}
+#gTele .ret text{paint-order:stroke;stroke:rgba(220,225,200,.35);stroke-width:.4px}
+.gnr.view{pointer-events:auto;cursor:pointer}
+body[data-sight=periscope] .tele,body[data-sight=telescope] .peri{display:none!important}
+.sightTag{position:fixed;font-size:13px;color:var(--dim);pointer-events:none;white-space:nowrap}
 #gFire{width:58px;height:58px;border-radius:50%;border:2px solid #f0d6c8;background:radial-gradient(circle at 40% 35%,#c4422f,#7a1f14);color:#fff;font:700 14px/1 "Saira Condensed",sans-serif;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.5)}
 #gFire:active{transform:scale(.95)}
 #toast{position:fixed;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 70px);transform:translateX(-50%);background:var(--panel);padding:6px 12px;border-radius:9px;font-size:15px;opacity:0;transition:opacity .25s;pointer-events:none}
@@ -66,31 +89,67 @@ body:not([data-station=commander]) .cmdr,body:not([data-station=gunner]) .gnr{di
 #rotate h2{margin:0 0 6px;font-size:30px;line-height:1.05}
 #rotate p{margin:0 0 14px;color:var(--dim)}
 #rotate button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--ink);background:transparent;color:var(--ink);font:600 16px/1 "Saira Condensed",sans-serif}
-@media (max-height:380px){#tabs button{min-height:36px;padding:0 9px;font-size:15px}#info .read{font-size:14px}}
+@media (max-height:380px){#info .read{font-size:14px}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
 <body data-station="commander">
 <canvas id="gl"></canvas>
-<nav id="tabs" aria-label="Crew station"></nav>
+<button id="stBtn" aria-haspopup="dialog">Commander ▾</button>
 <div id="frame" class="cmdr" aria-hidden="true"></div>
 <button id="prev" class="side cmdr" aria-label="Vision block to the left">&lsaquo;</button>
 <button id="next" class="side cmdr" aria-label="Vision block to the right">&rsaquo;</button>
 <div id="orient"></div>
 <div id="info">
   <div class="read"><div class="cmdr"><b id="blockName">Block 1 of 6 · front</b></div><div class="gnr"><b id="weaponName">75 mm M3</b></div><span id="turretRead">Turret 000° · Gun +0.0°</span></div>
+  <button id="helpBtn" aria-label="Help">?</button>
 </div>
 <div id="ovr" class="handle h cmdr" aria-label="Commander's traverse override"><div class="rate" id="ovrRate">Override</div><div class="knob"></div></div>
 
-<div id="gWin" class="view gnr" aria-hidden="true"></div>
-<div id="gScope" class="view gnr" aria-hidden="true"></div>
+<div id="gWin" class="view gnr peri" role="button" aria-label="Switch to the M70 telescope"></div>
+<div id="gScope" class="view gnr peri" role="button" aria-label="Switch to the M70 telescope"></div>
+<div id="gTele" class="view gnr tele" role="button" aria-label="Switch to the periscope"></div>
+<div id="gTag" class="sightTag gnr"></div>
 <div id="gElev" class="handle v gnr" aria-label="Gun elevation"><div class="rate" id="elevRate">+0.0°</div><div class="knob"></div></div>
 <div id="gTrav" class="handle h gnr" aria-label="Turret traverse"><div class="rate" id="travRate">Traverse</div><div class="knob"></div></div>
 <div id="gMid" class="gnr">
-  <div id="gWeapon" role="group" aria-label="Weapon"><button data-w="main">75 mm</button><button data-w="coax">Coax</button></div>
+  <button id="gWeapon" data-w="main" aria-label="Weapon switch: 75 mm or coax"><span class="lbl t">75 MM</span><span class="nut"></span><span class="lever"></span><span class="lbl b">COAX</span></button>
   <button id="gFire">FIRE</button>
 </div>
 <div id="toast" role="status"></div>
+<div id="stPop" class="pop" hidden>
+  <div class="card"><button class="x" data-close>Close</button><h2>Crew station</h2><div id="stList"></div></div>
+</div>
+<div id="helpPop" class="pop" hidden>
+  <div class="card">
+    <button class="x" data-close>Close</button>
+    <h2>Crew manual</h2>
+    <h3>Mils</h3>
+    <p>A mil is 1/6400 of a full circle. At 1,000 m, 1 mil covers about 1 m. That gives the one rule worth remembering:</p>
+    <p><code>range (m) ≈ size (m) ÷ mils × 1000</code></p>
+    <ul>
+      <li>A tank about 6 m long that covers 6 mils is about 1,000 m away. If it covers 12 mils, it is about 500 m away.</li>
+      <li>A tank's height is about 2.7 m and its width about 3 m. A small house is about 8 m wide.</li>
+    </ul>
+    <h3>Reading the gunner's reticle</h3>
+    <ul>
+      <li>The horizontal line is the deflection scale. Ticks are every 5 mils, numbered 1–4 for 10–40 mils. Use it to measure a target, and for lead.</li>
+      <li>The marks below the centre are range lines: AP on the right, HE on the left, in hundreds of metres. Estimate the range, then put that mark on the target instead of the centre.</li>
+      <li>Lead a crossing target by aiming ahead of it. At 1,000 m with AP, a target moving at 20 km/h needs about 10 mils.</li>
+    </ul>
+    <h3>Commander</h3>
+    <ul>
+      <li>‹ › steps between the six cupola vision blocks.</li>
+      <li>The blade on the roof ahead of block 1 is the vane sight. Lay it on a target, and the gun points that way.</li>
+      <li>The handle under your right thumb is the traverse override. It wins over the gunner, up to 24°/s.</li>
+    </ul>
+    <h3>Gunner</h3>
+    <ul>
+      <li>Tap a sight to switch between the M4A1 periscope (unity window plus a 1.44× telescope) and the 3× M70 telescope on the gun.</li>
+      <li>Left handle: elevation, −10° to +25°. Right handle: traverse. Centre: the 75 mm / coax switch, and fire.</li>
+    </ul>
+  </div>
+</div>
 <div id="rotate" hidden>
   <div><h2>Turn your phone sideways</h2><p>The cupola view is laid out for landscape.</p><button id="rotateOk">Use it upright anyway</button></div>
 </div>
