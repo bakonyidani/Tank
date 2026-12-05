@@ -84,16 +84,24 @@ body[data-sight=periscope] .tele,body[data-sight=telescope] .peri{display:none!i
 #dRight{right:max(12px,env(safe-area-inset-right))}
 #dRight .rate{right:0;left:auto}
 #dWin{border-radius:4px;box-shadow:0 0 0 8px #22251a,0 0 0 10px #0a0b07,0 8px 30px 10px rgba(0,0,0,.6),inset 0 0 22px 6px rgba(0,0,0,.55);background:linear-gradient(180deg,rgba(70,110,90,.08),rgba(20,50,40,.2))}
-#dBottom{position:fixed;left:50%;transform:translateX(-50%);bottom:max(8px,env(safe-area-inset-bottom));display:flex;gap:10px;align-items:flex-end}
-.dial{width:min(24vh,96px);height:min(24vh,96px)}
+.tiller{height:min(50vh,200px)}
+/* Hand throttle: tall like a tiller, inboard of the left one, brass and red so it never reads as a steering lever. */
+#dThrottle{left:calc(max(12px,env(safe-area-inset-left)) + 74px);width:56px;background:linear-gradient(90deg,#1a0f0c,#3a1d16 50%,#1a0f0c);border-color:rgba(255,150,120,.35)}
+#dThrottle .knob{left:4px;right:4px;background:linear-gradient(#e2bf6a,#8a6a24);border-color:#fff3d0;transition:none}
+#dThrottle.clutch{border-color:var(--amber);box-shadow:0 0 0 2px var(--amber)}
+#dThrottle .rate{left:0;right:auto}
+#dGauges{position:fixed;left:calc(max(12px,env(safe-area-inset-left)) + 142px);bottom:max(8px,env(safe-area-inset-bottom));display:flex;gap:8px}
+.dial{width:min(24vh,92px);height:min(24vh,92px)}
 .dial svg{width:100%;height:100%;display:block}
-#gate{position:relative;width:132px;height:96px;border-radius:10px;background:#0f110a;border:1px solid rgba(230,235,210,.25)}
-#gate svg{position:absolute;inset:0;width:100%;height:100%}
-#gate button{position:absolute;width:40px;height:34px;margin:-17px 0 0 -20px;border:0;background:transparent;color:var(--dim);font:700 15px/1 "Saira Condensed",sans-serif;cursor:pointer;border-radius:8px}
-#gate button.on{color:#15170f;background:var(--amber)}
-#dThrottle{position:relative;width:52px;height:min(25vh,100px);border-radius:12px;background:#0f110a;border:1px solid rgba(230,235,210,.25);touch-action:none;cursor:grab}
-#dThrottle .knob{position:absolute;left:5px;right:5px;top:50%;height:22px;margin-top:-11px;border-radius:6px;background:linear-gradient(#c9ccc0,#6f735f);pointer-events:none}
-#dThrottle .rate{left:50%;right:auto;transform:translateX(-50%);font-size:13px}
+/* Gear lever: a small knob shows the gear; press and hold to pull out the big gate and drag the lever through it. */
+#dGear{position:fixed;right:calc(max(12px,env(safe-area-inset-right)) + 76px);bottom:max(12px,env(safe-area-inset-bottom));width:84px;height:84px;border-radius:50%;border:2px solid rgba(230,235,210,.4);background:radial-gradient(circle at 40% 35%,#3c4128,#15170f);color:var(--ink);font:700 30px/1 "Saira Condensed",sans-serif;touch-action:none;cursor:grab;display:grid;place-items:center}
+#dGear small{position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);font:500 13px/1 "Saira Condensed",sans-serif;color:var(--dim);white-space:nowrap}
+#dGear.hold{border-color:var(--amber)}
+#gatePop{position:fixed;width:240px;height:190px;border-radius:16px;background:rgba(12,13,8,.94);border:1px solid rgba(230,235,210,.3);box-shadow:0 10px 40px rgba(0,0,0,.7);pointer-events:none;z-index:6}
+#gatePop[hidden]{display:none}
+#gatePop svg{width:100%;height:100%;display:block}
+#gatePop .lbl{font:700 16px "Saira Condensed",sans-serif;fill:rgba(230,235,210,.6)}
+#gatePop .lbl.on{fill:var(--amber)}
 #gFire{width:58px;height:58px;border-radius:50%;border:2px solid #f0d6c8;background:radial-gradient(circle at 40% 35%,#c4422f,#7a1f14);color:#fff;font:700 14px/1 "Saira Condensed",sans-serif;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.5)}
 #gFire:active{transform:scale(.95)}
 #toast{position:fixed;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 70px);transform:translateX(-50%);background:var(--panel);padding:6px 12px;border-radius:9px;font-size:15px;opacity:0;transition:opacity .25s;pointer-events:none}
@@ -132,11 +140,10 @@ body:not([data-station=commander]) .cmdr,body:not([data-station=gunner]) .gnr,bo
 <div id="dWin" class="view drv" aria-hidden="true"></div>
 <div id="dLeft" class="tiller drv" aria-label="Left steering lever: pull down to brake the left track"><div class="rate">L brake</div><div class="knob"></div></div>
 <div id="dRight" class="tiller drv" aria-label="Right steering lever: pull down to brake the right track"><div class="rate">R brake</div><div class="knob"></div></div>
-<div id="dBottom" class="drv">
-  <div id="speedo" class="dial"></div>
-  <div id="gate" role="group" aria-label="Gear shift"></div>
-  <div id="dThrottle" aria-label="Hand throttle"><div class="rate" id="thrRead">Idle</div><div class="knob"></div></div>
-  <div id="tacho" class="dial"></div>
+<div id="dThrottle" class="tiller drv" aria-label="Hand throttle: slide up for more revs, push sideways to hold the clutch in"><div class="rate" id="thrRead">Idle</div><div class="knob"></div></div>
+<div id="dGauges" class="drv"><div id="speedo" class="dial"></div><div id="tacho" class="dial"></div></div>
+<div id="dGear" class="drv" role="button" aria-label="Gear lever: press and hold, then drag through the gate"><small id="gearHint">hold to shift</small><span id="gearNow">N</span></div>
+<div id="gatePop" hidden></div>
 </div>
 <div id="toast" role="status"></div>
 <div id="stPop" class="pop" hidden>
@@ -173,7 +180,9 @@ body:not([data-station=commander]) .cmdr,body:not([data-station=gunner]) .gnr,bo
     <h3>Driver (controls only, no driving yet)</h3>
     <ul>
       <li>The two steering levers sit at the screen edges. Pull one down to brake that track and turn that way. Pull both to stop.</li>
-      <li>Middle: the gear gate (R, N, 1–5), the hand throttle (it stays where you set it), the speedometer and the rev counter.</li>
+      <li>The brass lever next to the left one is the hand throttle. It stays where you leave it. Push it sideways while holding it to press the clutch.</li>
+      <li>Gears (bottom right): press and hold the knob to pull out the gate, then drag the lever. It only leaves or enters a gear with the clutch in. To get reverse, rest in the left end of the cross gate for a moment to lift the lockout.</li>
+      <li>Bottom left: speedometer and rev counter.</li>
     </ul>
   </div>
 </div>

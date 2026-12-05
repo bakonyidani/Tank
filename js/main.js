@@ -7,7 +7,7 @@ import {createWorld} from './world.js';
 import {createOrientation, updateOrientation} from './orientation.js';
 import {createHandle, drawHandle, curve} from './handle.js';
 import {buildReticle} from './reticle.js';
-import {createDial, setDial} from './gauges.js';
+import {createDriverControls} from './driver.js';
 
 const D = Math.PI / 180;
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -15,7 +15,6 @@ const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.get
 /** @typedef {'commander'|'gunner'|'driver'|'bowGunner'|'outside'} StationId */
 /** @typedef {'main'|'coax'} Weapon */
 /** @typedef {'periscope'|'telescope'} GunnerSight */
-/** @typedef {'R'|'N'|'1'|'2'|'3'|'4'|'5'} Gear */
 
 /**
  * @typedef {Object} TankState
@@ -34,7 +33,7 @@ const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.get
  * @property {TankState} tank
  * @property {{block:number}} commander
  * @property {{weapon:Weapon, sight:GunnerSight}} gunner
- * @property {{gear:Gear}} driver
+ * @property {import('./driver.js').DriverState} driver
  */
 
 /** @type {{id:StationId, label:string, ready:boolean}[]} */
@@ -66,7 +65,7 @@ const game = {
   tank:{x:0, z:0, heading:0, turretDeg:0, gunDeg:0, traverseRate:0, elevateRate:0},
   commander:{block:0},
   gunner:{weapon:'main', sight:'periscope'},
-  driver:{gear:'N'}
+  driver:{gear:'N', throttle:0, clutch:false, leftBrake:0, rightBrake:0}
 };
 
 /* ---------- three.js setup ---------- */
@@ -138,8 +137,8 @@ function place(el, r) {
 
 /** Driver: wide M6 periscope slit at the top, levers at the edges, gear/throttle/dials along the bottom. @param {number} W @param {number} H @returns {Rect} */
 function driverRect(W, H) {
-  const top = 54, bottom = Math.min(H * 0.27, 108) + 22;
-  const w = Math.round(Math.min(W - 2 * 96, (H - top - bottom) * 3));
+  const top = 54, bottom = Math.min(H * 0.25, 100) + 22;
+  const w = Math.round(Math.min(W - 2 * 156, (H - top - bottom) * 3)); // clear of the levers and throttle
   const h = Math.round(w / 3);
   return {x:Math.round((W - w) / 2), y:top + Math.round((H - top - bottom - h) / 2), w, h};
 }
@@ -239,51 +238,33 @@ function setSight(/** @type {GunnerSight} */ s) {
   document.body.dataset.sight = s;
 }
 
-/* ---------- driver controls (layout only; nothing drives yet) ---------- */
-const leftLever = createHandle($('dLeft'), 'y', 'pull');
-const rightLever = createHandle($('dRight'), 'y', 'pull');
-const throttle = createHandle($('dThrottle'), 'y', 'set');
-const speedo = createDial($('speedo'), {max:30, major:10, minor:2, label:'Speedometer', unit:'MPH'});
-const tacho = createDial($('tacho'), {max:3000, major:500, minor:100, label:'Rev counter', unit:'RPM ×100', red:2600, scale:100});
-/** H-gate positions in % of the gate box. Neutral sits on the cross bar. @type {{g:Gear, x:number, y:number}[]} */
-const GATE = [
-  {g:'R', x:18, y:20}, {g:'1', x:18, y:80}, {g:'2', x:50, y:20}, {g:'3', x:50, y:80},
-  {g:'4', x:82, y:20}, {g:'5', x:82, y:80}, {g:'N', x:50, y:50}
-];
-$('gate').innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-  <path d="M18 20V80M50 20V80M82 20V80M18 50H82" stroke="#3a3e2c" stroke-width="7" stroke-linecap="round" fill="none" vector-effect="non-scaling-stroke"/></svg>` +
-  GATE.map((p) => `<button data-g="${p.g}" style="left:${p.x}%;top:${p.y}%">${p.g}</button>`).join('');
-function renderGear() {
-  for (const b of $('gate').querySelectorAll('button')) b.classList.toggle('on', /** @type {HTMLElement} */ (b).dataset.g === game.driver.gear);
-}
-$('gate').addEventListener('click', (e) => {
-  const b = /** @type {HTMLElement} */ (e.target).closest('button');
-  if (!b) return;
-  game.driver.gear = /** @type {Gear} */ (b.dataset.g);
-  renderGear();
-});
-renderGear();
-
-function updateDriverControls() {
-  drawHandle(leftLever, leftLever.value);
-  drawHandle(rightLever, rightLever.value);
-  drawHandle(throttle, throttle.value);
-  $('thrRead').textContent = throttle.value < 0.02 ? 'Idle' : Math.round(throttle.value * 100) + '%';
-  // No engine model yet: show idle plus the throttle opening, and a standing tank.
-  setDial(tacho, 500 + throttle.value * 2100);
-  setDial(speedo, 0);
-}
 for (const id of ['gWin', 'gScope']) $(id).addEventListener('click', () => setSight('telescope'));
 $('gTele').addEventListener('click', () => setSight('periscope'));
+
 /** @type {number|undefined} */
 let toastTimer;
-$('gFire').addEventListener('click', () => {
+/** @param {string} msg */
+function showToast(msg) {
   const t = $('toast');
-  t.textContent = 'Firing is not wired up yet';
+  t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => t.classList.remove('show'), 1600);
-});
+  toastTimer = window.setTimeout(() => t.classList.remove('show'), 1800);
+}
+$('gFire').addEventListener('click', () => showToast('Firing is not wired up yet'));
+
+/* ---------- driver controls (no driving yet) ---------- */
+const leftLever = createHandle($('dLeft'), 'y', 'pull');
+const rightLever = createHandle($('dRight'), 'y', 'pull');
+const driverCtl = createDriverControls(game.driver, showToast);
+
+function updateDriverControls() {
+  game.driver.leftBrake = leftLever.value;
+  game.driver.rightBrake = rightLever.value;
+  drawHandle(leftLever, leftLever.value);
+  drawHandle(rightLever, rightLever.value);
+  driverCtl.update();
+}
 
 /* ---------- keyboard (desktop testing) ---------- */
 /** @type {Set<string>} */
@@ -340,7 +321,7 @@ function updateHud() {
   const line = {
     commander:`<b>Block ${c.block + 1} of 6 · ${BLOCK_NAMES[c.block]}</b> · ${tur}`,
     gunner:`<b>${game.gunner.weapon === 'main' ? '75 mm' : 'Coax'}</b> · ${game.gunner.sight === 'periscope' ? 'M4A1 periscope' : 'M70 telescope'} (tap to switch) · ${tur}`,
-    driver:`<b>Gear ${game.driver.gear}</b> · M6 periscope`,
+    driver:`<b>Gear ${game.driver.gear}</b>${game.driver.clutch ? ' · clutch in' : ''} · M6 periscope`,
     bowGunner:'',
     outside:''
   };
