@@ -65,7 +65,7 @@ const game = {
   tank:{x:0, z:0, heading:0, turretDeg:0, gunDeg:0, traverseRate:0, elevateRate:0},
   commander:{block:0},
   gunner:{weapon:'main', sight:'periscope'},
-  driver:{gear:'N', throttle:0, clutch:false, leftBrake:0, rightBrake:0}
+  driver:{gear:'N', throttle:0, clutch:false, leftBrake:0, rightBrake:0, fuel:0.85}
 };
 
 /* ---------- three.js setup ---------- */

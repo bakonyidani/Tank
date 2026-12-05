@@ -93,15 +93,12 @@ body[data-sight=periscope] .tele,body[data-sight=telescope] .peri{display:none!i
 #dGauges{position:fixed;left:calc(max(12px,env(safe-area-inset-left)) + 142px);bottom:max(8px,env(safe-area-inset-bottom));display:flex;gap:8px}
 .dial{width:min(24vh,92px);height:min(24vh,92px)}
 .dial svg{width:100%;height:100%;display:block}
-/* Gear lever: a small knob shows the gear; press and hold to pull out the big gate and drag the lever through it. */
-#dGear{position:fixed;right:calc(max(12px,env(safe-area-inset-right)) + 76px);bottom:max(12px,env(safe-area-inset-bottom));width:84px;height:84px;border-radius:50%;border:2px solid rgba(230,235,210,.4);background:radial-gradient(circle at 40% 35%,#3c4128,#15170f);color:var(--ink);font:700 30px/1 "Saira Condensed",sans-serif;touch-action:none;cursor:grab;display:grid;place-items:center}
-#dGear small{position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);font:500 13px/1 "Saira Condensed",sans-serif;color:var(--dim);white-space:nowrap}
-#dGear.hold{border-color:var(--amber)}
-#gatePop{position:fixed;width:240px;height:190px;border-radius:16px;background:rgba(12,13,8,.94);border:1px solid rgba(230,235,210,.3);box-shadow:0 10px 40px rgba(0,0,0,.7);pointer-events:none;z-index:6}
-#gatePop[hidden]{display:none}
-#gatePop svg{width:100%;height:100%;display:block}
-#gatePop .lbl{font:700 16px "Saira Condensed",sans-serif;fill:rgba(230,235,210,.6)}
-#gatePop .lbl.on{fill:var(--amber)}
+.dial.small{width:min(17vh,66px);height:min(17vh,66px)}
+/* Gear gate: always visible, drag anywhere on it. */
+#dGate{position:fixed;right:calc(max(12px,env(safe-area-inset-right)) + 74px);bottom:max(8px,env(safe-area-inset-bottom));width:min(40vh,170px);aspect-ratio:4/3;border-radius:14px;background:rgba(12,13,8,.9);border:1px solid rgba(230,235,210,.25);touch-action:none;cursor:grab}
+#dGate svg{width:100%;height:100%;display:block}
+#dGate .lbl{font:700 16px "Saira Condensed",sans-serif;fill:rgba(230,235,210,.55)}
+#dGate .lbl.on{fill:var(--amber)}
 #gFire{width:58px;height:58px;border-radius:50%;border:2px solid #f0d6c8;background:radial-gradient(circle at 40% 35%,#c4422f,#7a1f14);color:#fff;font:700 14px/1 "Saira Condensed",sans-serif;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.5)}
 #gFire:active{transform:scale(.95)}
 #toast{position:fixed;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 70px);transform:translateX(-50%);background:var(--panel);padding:6px 12px;border-radius:9px;font-size:15px;opacity:0;transition:opacity .25s;pointer-events:none}
@@ -141,9 +138,8 @@ body:not([data-station=commander]) .cmdr,body:not([data-station=gunner]) .gnr,bo
 <div id="dLeft" class="tiller drv" aria-label="Left steering lever: pull down to brake the left track"><div class="rate">L brake</div><div class="knob"></div></div>
 <div id="dRight" class="tiller drv" aria-label="Right steering lever: pull down to brake the right track"><div class="rate">R brake</div><div class="knob"></div></div>
 <div id="dThrottle" class="tiller drv" aria-label="Hand throttle: slide up for more revs, push sideways to hold the clutch in"><div class="rate" id="thrRead">Idle</div><div class="knob"></div></div>
-<div id="dGauges" class="drv"><div id="speedo" class="dial"></div><div id="tacho" class="dial"></div></div>
-<div id="dGear" class="drv" role="button" aria-label="Gear lever: press and hold, then drag through the gate"><small id="gearHint">hold to shift</small><span id="gearNow">N</span></div>
-<div id="gatePop" hidden></div>
+<div id="dGauges" class="drv"><div id="speedo" class="dial"></div><div id="tacho" class="dial"></div><div id="fuel" class="dial small"></div></div>
+<div id="dGate" class="drv" role="group" aria-label="Gear lever: drag through the gate. 1 2 4 on top, R 3 5 below"></div>
 </div>
 <div id="toast" role="status"></div>
 <div id="stPop" class="pop" hidden>
@@ -181,8 +177,8 @@ body:not([data-station=commander]) .cmdr,body:not([data-station=gunner]) .gnr,bo
     <ul>
       <li>The two steering levers sit at the screen edges. Pull one down to brake that track and turn that way. Pull both to stop.</li>
       <li>The brass lever next to the left one is the hand throttle. It stays where you leave it. Push it sideways while holding it to press the clutch.</li>
-      <li>Gears (bottom right): press and hold the knob to pull out the gate, then drag the lever. It only leaves or enters a gear with the clutch in. To get reverse, rest in the left end of the cross gate for a moment to lift the lockout.</li>
-      <li>Bottom left: speedometer and rev counter.</li>
+      <li>Gears (bottom right) follow the M4 pattern: 1, 2, 4 on top and R, 3, 5 below. Drag anywhere on the gate. A short push past halfway seats the gear. The lever only leaves or enters a gear with the clutch in. For reverse, rest at the left end of the cross gate for a moment to lift the lockout.</li>
+      <li>Bottom left: speedometer, rev counter and fuel.</li>
     </ul>
   </div>
 </div>

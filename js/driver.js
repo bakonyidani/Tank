@@ -1,7 +1,7 @@
 // Driver's controls (no vehicle physics yet):
 // - hand throttle: vertical, stays where you leave it; while held, push it sideways past a detent to hold the clutch in
-// - gear lever: press and hold the knob to pull out an H-gate, then drag the lever; it follows the slots,
-//   only leaves or enters a gear with the clutch in, and reverse needs the lockout lifted (rest at the left end of the cross gate)
+// - gear lever: an always-visible H-gate (M4 pattern 1-2-4 / R-3-5); drag anywhere on it and the lever follows the slots,
+//   only leaves or enters a gear with the clutch in, and reverse needs the lockout lifted (rest at the R end of the cross gate)
 import {createDial, setDial} from './gauges.js';
 
 /** @typedef {'R'|'N'|'1'|'2'|'3'|'4'|'5'} Gear */
@@ -13,16 +13,18 @@ import {createDial, setDial} from './gauges.js';
  * @property {boolean} clutch   true while the clutch pedal is held in (drive disconnected)
  * @property {number} leftBrake  0..1
  * @property {number} rightBrake 0..1
+ * @property {number} fuel       0..1 of a full tank (M4A3: 168 US gal)
  */
 
-/** Gate geometry in pop-out pixels. Columns R/1, 2/3, 4/5; the cross gate is neutral. */
-const G = {w:240, h:190, cols:[50, 120, 190], top:34, bottom:156, mid:95};
+/** Gate geometry in SVG units. M4 pattern: 1 2 4 across the top, R 3 5 across the bottom; the cross gate is neutral. */
+const G = {w:200, h:150, cols:[40, 100, 160], top:30, bottom:120, mid:75};
 /** @type {Record<string, Gear>} */
-const SLOT = {'0t':'R', '0b':'1', '1t':'2', '1b':'3', '2t':'4', '2b':'5'};
-const ENGAGE = 14;         // px from a slot end that counts as in gear
+const SLOT = {'0t':'1', '0b':'R', '1t':'2', '1b':'3', '2t':'4', '2b':'5'};
+const ENGAGE = 24;         // gate units from a slot end that count as in gear: about halfway into the slot
+const GAIN = 1.7;          // finger travel multiplier, so short thumb strokes shift
+const SLACK = 22;          // how far the finger may lead the lever before it stops counting
 const CLUTCH_SIDE = 26;    // px of sideways push on the throttle that presses the clutch
-const HOLD_MS = 220;       // press-and-hold before the gate pops out
-const R_LOCK_MS = 450;     // rest at the left end of the cross gate this long to lift the reverse lockout
+const R_LOCK_MS = 450;     // rest at the R end of the cross gate this long to lift the reverse lockout
 
 /** @param {number} v @param {number} a @param {number} b */
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -54,26 +56,25 @@ export function createDriverControls(d, toast) {
   thr.addEventListener('pointerup', thrUp);
   thr.addEventListener('pointercancel', thrUp);
 
-  /* ----- gear lever and pop-out gate ----- */
-  const knobEl = $('dGear'), pop = $('gatePop');
+  /* ----- gear lever: always-visible H-gate, drag anywhere on it ----- */
+  const gateEl = $('dGate');
   const posOf = (/** @type {Gear} */ g) => {
     if (g === 'N') return {x:G.cols[1], y:G.mid};
-    const k = Object.keys(SLOT).find((s) => SLOT[s] === g) || '1t';
+    const k = Object.keys(SLOT).find((s) => SLOT[s] === g) || '0t';
     return {x:G.cols[Number(k[0])], y:k[1] === 't' ? G.top : G.bottom};
   };
   let lever = posOf(d.gear);
-  // Where the finger "is" in gate space. The lever chases it through the slots; it may lead the lever by a little slack.
+  // Where the finger "is" in gate space. The lever chases it through the slots and may trail it by a little slack.
   let finger = {...lever};
-  const SLACK = 30;
-  /** @type {{id:number, lastX:number, lastY:number, timer:number, open:boolean}|null} */
+  /** @type {{id:number, lastX:number, lastY:number}|null} */
   let grab = null;
   let rUnlocked = false;
   /** @type {number|null} */
   let rLockSince = null;
 
-  /** Which column the lever is in, or -1 when it is in the cross gate between columns. */
+  /** Which column the lever is in, or -1 in the cross gate between columns. */
   const colAt = (/** @type {number} */ x) => G.cols.findIndex((c) => Math.abs(c - x) < 0.5);
-  /** Gear at a lever position (N anywhere short of a slot end). @param {{x:number,y:number}} p @returns {Gear} */
+  /** Gear at a lever position: in gear once it is past the engage point of a slot. @param {{x:number,y:number}} p @returns {Gear} */
   function gearAt(p) {
     const c = colAt(p.x);
     if (c < 0) return 'N';
@@ -81,23 +82,28 @@ export function createDriverControls(d, toast) {
     if (p.y >= G.bottom - ENGAGE) return SLOT[c + 'b'];
     return 'N';
   }
+  const isReverseSlot = (/** @type {number} */ c, /** @type {number} */ y) => SLOT[c + (y < G.mid ? 't' : 'b')] === 'R';
 
   /** Move the lever toward a target, staying in the slots. @param {number} tx @param {number} ty */
   function moveLever(tx, ty) {
     for (let i = 0; i < 4; i++) {
       if (Math.abs(lever.y - G.mid) < 0.5) {
-        // In the cross gate: slide sideways; drop into a column when heading up or down near it.
+        // In the cross gate: slide sideways. Heading up or down near a column, or a clearly vertical push, drops into it.
         const nx = clamp(tx, G.cols[0], G.cols[2]);
-        const near = G.cols.find((c) => Math.abs(c - nx) < 14);
-        lever = {x:near != null && Math.abs(ty - G.mid) > 10 ? near : nx, y:G.mid};
+        const near = G.cols.reduce((a, c) => (Math.abs(c - nx) < Math.abs(a - nx) ? c : a), G.cols[0]);
+        const dy = Math.abs(ty - G.mid);
+        const drop = (Math.abs(nx - near) < 14 && dy > 6) || (dy > 18 && dy > Math.abs(tx - near));
+        lever = {x:drop ? near : nx, y:G.mid};
       }
       const c = colAt(lever.x);
       if (c < 0) continue;
       // In a column: up and down only. Near the cross gate, settle onto it so the next pass can slide sideways.
       let ny = clamp(ty, G.top, G.bottom);
       if (Math.abs(ny - G.mid) < 8) ny = G.mid;
+      // Pushing sideways near the cross gate pulls the lever onto it, whatever the finger's height.
+      if (Math.abs(lever.y - G.mid) < 16 && Math.abs(tx - lever.x) > 12) ny = G.mid;
       // Reverse lockout: the R slot stays shut until the lockout is lifted.
-      if (c === 0 && ny < G.mid - 4 && lever.y >= G.mid - 4 && !rUnlocked) ny = G.mid;
+      if (isReverseSlot(c, ny) && Math.abs(lever.y - G.mid) < 4 && Math.abs(ny - G.mid) > 4 && !rUnlocked) ny = G.mid;
       // A gear only lets go, or takes, with the clutch in.
       const from = gearAt(lever), to = gearAt({x:lever.x, y:ny});
       if (!d.clutch && from !== 'N' && to !== from) ny = lever.y;
@@ -107,11 +113,11 @@ export function createDriverControls(d, toast) {
       }
       lever = {x:lever.x, y:ny};
     }
-    // lift the reverse lockout by resting at the left end of the cross gate
-    const atLeftEnd = lever.x === G.cols[0] && Math.abs(lever.y - G.mid) < 6;
-    if (atLeftEnd) {
+    // Lift the reverse lockout by resting at the end of the cross gate next to R.
+    const rCol = G.cols[Number((Object.keys(SLOT).find((k) => SLOT[k] === 'R') || '0b')[0])];
+    if (lever.x === rCol && Math.abs(lever.y - G.mid) < 6) {
       if (rLockSince == null) rLockSince = performance.now();
-    } else if (lever.x !== G.cols[0]) {
+    } else if (lever.x !== rCol) {
       rLockSince = null;
       rUnlocked = false;
     }
@@ -125,65 +131,60 @@ export function createDriverControls(d, toast) {
     lastGrind = now;
   }
 
-  function openGate() {
-    if (!grab) return;
-    grab.open = true;
+  gateEl.addEventListener('pointerdown', (e) => {
+    gateEl.setPointerCapture(e.pointerId);
+    grab = {id:e.pointerId, lastX:e.clientX, lastY:e.clientY};
     finger = {...lever};
-    knobEl.classList.add('hold');
-    const r = knobEl.getBoundingClientRect();
-    Object.assign(pop.style, {left:Math.max(8, r.right - G.w) + 'px', top:Math.max(8, r.top - G.h - 12) + 'px'});
-    pop.hidden = false;
-    drawGate();
-  }
-
-  knobEl.addEventListener('pointerdown', (e) => {
-    knobEl.setPointerCapture(e.pointerId);
-    lever = posOf(d.gear);
-    grab = {id:e.pointerId, lastX:e.clientX, lastY:e.clientY, timer:window.setTimeout(openGate, HOLD_MS), open:false};
   });
-  knobEl.addEventListener('pointermove', (e) => {
+  gateEl.addEventListener('pointermove', (e) => {
     if (!grab || e.pointerId !== grab.id) return;
-    const dx = e.clientX - grab.lastX, dy = e.clientY - grab.lastY;
+    const k = G.w / Math.max(1, gateEl.clientWidth) * GAIN; // screen px to gate units, with extra gain
+    finger = {
+      x:clamp(finger.x + (e.clientX - grab.lastX) * k, lever.x - SLACK, lever.x + SLACK),
+      y:clamp(finger.y + (e.clientY - grab.lastY) * k, lever.y - SLACK, lever.y + SLACK)
+    };
     grab.lastX = e.clientX;
     grab.lastY = e.clientY;
-    if (!grab.open) return;
-    finger = {x:clamp(finger.x + dx * 1.2, lever.x - SLACK, lever.x + SLACK), y:clamp(finger.y + dy * 1.2, lever.y - SLACK, lever.y + SLACK)};
     moveLever(finger.x, finger.y);
-    drawGate();
+    // Once in a column, sideways lead starts from zero, so a sideways push must be deliberate.
+    if (colAt(lever.x) >= 0 && Math.abs(lever.y - G.mid) > 0.5) finger.x = lever.x;
+    else if (colAt(lever.x) >= 0 && Math.abs(finger.y - G.mid) > 6) finger.x = lever.x;
   });
-  const knobUp = (/** @type {PointerEvent} */ e) => {
+  const gateUp = (/** @type {PointerEvent} */ e) => {
     if (!grab || e.pointerId !== grab.id) return;
-    clearTimeout(grab.timer);
-    if (!grab.open) toast('Press and hold the gear knob, then drag');
     grab = null;
-    pop.hidden = true;
-    knobEl.classList.remove('hold');
+    // Let go: a lever past the engage point seats fully in its gear; otherwise it springs back to the cross gate.
+    const c = colAt(lever.x);
+    if (c >= 0) lever = {x:lever.x, y:d.gear === 'N' ? G.mid : lever.y < G.mid ? G.top : G.bottom};
     rLockSince = null;
     rUnlocked = false;
   };
-  knobEl.addEventListener('pointerup', knobUp);
-  knobEl.addEventListener('pointercancel', knobUp);
+  gateEl.addEventListener('pointerup', gateUp);
+  gateEl.addEventListener('pointercancel', gateUp);
 
   function drawGate() {
-    const c = G.cols, lab = (/** @type {Gear} */ g, /** @type {number} */ x, /** @type {number} */ y) =>
-      `<text class="lbl${d.gear === g ? ' on' : ''}" x="${x}" y="${y}" text-anchor="middle">${g}</text>`;
-    const lockCol = rUnlocked ? '#ffb23e' : '#5a5f48';
-    pop.innerHTML = `<svg viewBox="0 0 ${G.w} ${G.h}">
+    const c = G.cols;
+    const lab = (/** @type {string} */ k) => {
+      const g = SLOT[k], x = c[Number(k[0])], y = k[1] === 't' ? G.top - 12 : G.bottom + 22;
+      return `<text class="lbl${d.gear === g ? ' on' : ''}" x="${x}" y="${y}" text-anchor="middle">${g}</text>`;
+    };
+    const rk = Object.keys(SLOT).find((k) => SLOT[k] === 'R') || '0b';
+    const rx = c[Number(rk[0])], ry = rk[1] === 't' ? G.mid - 16 : G.mid + 11;
+    gateEl.innerHTML = `<svg viewBox="0 0 ${G.w} ${G.h}" aria-hidden="true">
   <path d="M${c[0]} ${G.top}V${G.bottom}M${c[1]} ${G.top}V${G.bottom}M${c[2]} ${G.top}V${G.bottom}M${c[0]} ${G.mid}H${c[2]}"
-    stroke="#2c3021" stroke-width="22" stroke-linecap="round" fill="none"/>
-  <rect x="${c[0] - 13}" y="${G.mid - 20}" width="26" height="5" rx="2" fill="${lockCol}"/>
-  ${lab('R', c[0], G.top - 14)}${lab('1', c[0], G.bottom + 26)}${lab('2', c[1], G.top - 14)}${lab('3', c[1], G.bottom + 26)}
-  ${lab('4', c[2], G.top - 14)}${lab('5', c[2], G.bottom + 26)}
-  <line x1="${G.w / 2}" y1="${G.h + 60}" x2="${lever.x}" y2="${lever.y}" stroke="#9aa0a6" stroke-width="8" stroke-linecap="round"/>
-  <circle cx="${lever.x}" cy="${lever.y}" r="15" fill="#2a2e1c" stroke="#e6ebd2" stroke-width="2.5"/>
-  <text x="${lever.x}" y="${lever.y + 5}" text-anchor="middle" font="700 14px Saira Condensed" fill="#e6ebd2" font-size="14">${d.gear}</text>
-  <text x="${G.w - 8}" y="${G.mid + 30}" text-anchor="end" font-size="12" fill="${d.clutch ? '#ffb23e' : 'rgba(230,235,210,.4)'}">${d.clutch ? 'CLUTCH IN' : 'clutch out'}</text>
+    stroke="#2c3021" stroke-width="20" stroke-linecap="round" fill="none"/>
+  <rect x="${rx - 12}" y="${ry}" width="24" height="5" rx="2" fill="${rUnlocked ? '#ffb23e' : '#5a5f48'}"/>
+  ${Object.keys(SLOT).map(lab).join('')}
+  <circle cx="${lever.x}" cy="${lever.y}" r="14" fill="#2a2e1c" stroke="${grab ? '#ffb23e' : '#e6ebd2'}" stroke-width="2.5"/>
+  <text x="${lever.x}" y="${lever.y + 5}" text-anchor="middle" font-size="14" font-weight="700" fill="#e6ebd2">${d.gear}</text>
 </svg>`;
   }
+  let lastDrawn = '';
 
   /* ----- gauges ----- */
   const speedo = createDial($('speedo'), {max:30, major:10, minor:2, label:'Speedometer', unit:'MPH'});
   const tacho = createDial($('tacho'), {max:3000, major:500, minor:100, label:'Rev counter', unit:'RPM ×100', red:2600, scale:100});
+  const fuel = createDial($('fuel'), {max:4, major:2, minor:1, label:'Fuel', unit:'FUEL', labels:['E', '½', 'F'], redBelow:1});
 
   /** Call every frame while the driver station is shown. */
   function update() {
@@ -191,14 +192,13 @@ export function createDriverControls(d, toast) {
     thrKnob.style.transform = `translate(${(thrSide * 0.6).toFixed(1)}px, ${(tt - d.throttle * 2 * tt).toFixed(1)}px)`;
     thr.classList.toggle('clutch', d.clutch);
     $('thrRead').textContent = d.clutch ? 'CLUTCH' : d.throttle < 0.02 ? 'Idle' : Math.round(d.throttle * 100) + '%';
-    $('gearNow').textContent = d.gear;
-    if (grab && grab.open) {
-      if (rLockSince != null && !rUnlocked && performance.now() - rLockSince > R_LOCK_MS) rUnlocked = true;
-      drawGate();
-    }
+    const key = `${lever.x},${lever.y},${d.gear},${rUnlocked},${grab != null}`;
+    if (grab && rLockSince != null && !rUnlocked && performance.now() - rLockSince > R_LOCK_MS) rUnlocked = true;
+    if (key !== lastDrawn) { drawGate(); lastDrawn = key; }
     // No engine model yet: idle plus throttle opening, standing tank.
     setDial(tacho, 500 + d.throttle * 2100);
     setDial(speedo, 0);
+    setDial(fuel, d.fuel * 4);
   }
   return {update};
 }

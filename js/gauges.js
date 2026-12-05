@@ -11,7 +11,7 @@ const START = -225;  // angle of zero, measured like a clock hand from 12 o'cloc
 
 /**
  * @param {HTMLElement} host
- * @param {{max:number, major:number, minor:number, label:string, unit:string, red?:number, scale?:number}} o
+ * @param {{max:number, major:number, minor:number, label:string, unit:string, red?:number, redBelow?:number, scale?:number, labels?:string[]}} o
  *   scale divides the printed numbers (e.g. 100 for rpm ×100)
  * @returns {Dial}
  */
@@ -22,10 +22,10 @@ export function createDial(host, o) {
   for (let v = 0; v <= o.max + 1e-6; v += o.minor) {
     const major = Math.abs(v / o.major - Math.round(v / o.major)) < 1e-6;
     const a = ang(v), r1 = 40, r2 = major ? 32 : 36;
-    const red = o.red != null && v >= o.red;
+    const red = (o.red != null && v >= o.red) || (o.redBelow != null && v < o.redBelow);
     marks.push(`<line x1="${(Math.cos(a) * r1).toFixed(1)}" y1="${(Math.sin(a) * r1).toFixed(1)}" x2="${(Math.cos(a) * r2).toFixed(1)}" y2="${(Math.sin(a) * r2).toFixed(1)}" stroke="${red ? '#d8392b' : '#e6ebd2'}" stroke-width="${major ? 2 : 1}"/>`);
     if (major) {
-      marks.push(`<text x="${(Math.cos(a) * 24).toFixed(1)}" y="${(Math.sin(a) * 24 + 3.5).toFixed(1)}" text-anchor="middle">${Math.round(v / (o.scale || 1))}</text>`);
+      marks.push(`<text x="${(Math.cos(a) * 24).toFixed(1)}" y="${(Math.sin(a) * 24 + 3.5).toFixed(1)}" text-anchor="middle">${o.labels ? o.labels[Math.round(v / o.major)] : Math.round(v / (o.scale || 1))}</text>`);
     }
   }
   host.innerHTML = `<svg viewBox="-48 -48 96 96" role="img" aria-label="${o.label}">
