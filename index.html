@@ -168,6 +168,11 @@ body[data-full] :is(.handle,.tiller,.side,#gMid,#dGauges,#dGate,#cLoad,#bAim,#or
 body[data-map] #frame,body[data-map] #prev,body[data-map] #next{display:none!important}
 #cLoad,#ovr{z-index:2}
 
+/* Info banners: what the loader (commander's screen) or the bow gunner's own hands are busy with. */
+.info{position:fixed;left:50%;transform:translateX(-50%);top:calc(max(4px,env(safe-area-inset-top)) + 36px);z-index:4;padding:5px 14px;border-radius:8px;background:rgba(20,22,14,.82);border:1px solid var(--amber);color:var(--amber);font:700 16px/1.1 "Saira Condensed",sans-serif;letter-spacing:.04em;white-space:nowrap;pointer-events:none}
+.info[hidden]{display:none}
+#bInfo{top:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 140px)}
+
 #rotate{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,9,5,.92);padding:24px;text-align:center}
 #rotate[hidden]{display:none}
 #rotate h2{margin:0 0 6px;font-size:30px;line-height:1.05}
@@ -187,6 +192,8 @@ body[data-map] #frame,body[data-map] #prev,body[data-map] #next{display:none!imp
 <div id="mapWrap" class="cmdr" hidden><canvas id="map" aria-label="Map of the test field"></canvas>
   <div id="mapTools"><button id="mapPencil" aria-pressed="false">Pencil</button><button id="mapClear">Clear</button><button id="mapCentre">Centre</button></div>
 </div>
+<div id="cInfo" class="info cmdr" hidden></div>
+<div id="bInfo" class="info bow" hidden></div>
 <button id="mapBtn" class="cmdr" aria-pressed="false">MAP</button>
 <div id="cLoad" class="cmdr" role="group" aria-label="Loading orders">
   <button id="cSel" class="toggle" data-pos="b" aria-label="Next round: AP or HE"><span class="lbl t">AP</span><span class="nut"></span><span class="lever"></span><span class="lbl b">HE</span></button>

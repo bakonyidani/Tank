@@ -477,6 +477,14 @@ function updateLoadHud() {
   const s = l.loading ? 'loading' : l.breech ? 'ready' : 'empty';
   if (lamp.dataset.s !== s) lamp.dataset.s = s;
   set('bBox', `Boxes ${l.boxes}`);
+  // Banners: the commander sees what the loader is doing, the bow gunner his own belt change.
+  const busy = l.loading ? `LOADER: LOADING ${l.loading.type.toUpperCase()} · ${Math.ceil(l.loading.left)} s`
+    : l.coaxReload > 0 ? `LOADER: CHANGING COAX BELT · ${Math.ceil(l.coaxReload)} s${l.pending ? ' · THEN LOADS' : ''}` : '';
+  set('cInfo', busy);
+  $('cInfo').hidden = !busy;
+  const belt = l.bowReload > 0 ? `CHANGING BELT · ${Math.ceil(l.bowReload)} s` : l.bow === 0 ? 'OUT OF AMMUNITION' : '';
+  set('bInfo', belt);
+  $('bInfo').hidden = !belt;
 }
 
 /* ---------- driver controls (no driving yet) ---------- */
