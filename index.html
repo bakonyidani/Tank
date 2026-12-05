@@ -36,20 +36,31 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-
 #info .read{background:var(--panel);padding:6px 10px;border-radius:10px;font-size:16px;line-height:1.25}
 #info .read b{font-weight:700;color:var(--amber)}
 #info .read span{color:var(--dim)}
-#testBtn{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid rgba(230,235,210,.3);background:var(--panel);color:var(--dim);font:600 15px/1 "Saira Condensed",sans-serif;cursor:pointer}
-#testBtn.on{color:var(--amber);border-color:var(--amber)}
-#test{position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 96px);width:min(34vw,260px);z-index:2;background:var(--panel);border-radius:12px;padding:6px 12px;display:grid;gap:2px}
-#test[hidden]{display:none}
-#test label{font-size:15px;color:var(--dim)}
-#test label b{float:right;color:var(--ink)}
-#test input{width:100%;height:28px;margin:0;accent-color:var(--amber)}
-#test small{color:var(--dim);font-size:13px}
-body[data-station=outside] .cmdr{display:none}
-#ovr{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:min(42vw,230px);height:58px;border-radius:29px;background:var(--panel);border:1px solid rgba(230,235,210,.3);touch-action:none;cursor:grab;display:grid;place-items:center}
-#ovr::before{content:"◀";position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--dim);font-size:13px}
-#ovr::after{content:"▶";position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--dim);font-size:13px}
-#knob{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#59613a,#2f3420);border:2px solid var(--ink);box-shadow:0 3px 10px rgba(0,0,0,.5);pointer-events:none}
-#ovrRate{position:absolute;bottom:calc(100% + 4px);right:0;font-size:14px;color:var(--dim);white-space:nowrap}
+.handle{position:fixed;background:var(--panel);border:1px solid rgba(230,235,210,.3);touch-action:none;cursor:grab}
+.handle .knob{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#59613a,#2f3420);border:2px solid var(--ink);box-shadow:0 3px 10px rgba(0,0,0,.5);pointer-events:none}
+.handle.h{right:max(14px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:min(36vw,220px);height:58px;border-radius:29px}
+.handle.h::before{content:"◀";position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--dim);font-size:13px}
+.handle.h::after{content:"▶";position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--dim);font-size:13px}
+.handle.v{left:max(14px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));width:58px;height:min(52vh,200px);border-radius:29px}
+.handle.v::before{content:"▲";position:absolute;top:10px;left:50%;transform:translateX(-50%);color:var(--dim);font-size:13px}
+.handle.v::after{content:"▼";position:absolute;bottom:10px;left:50%;transform:translateX(-50%);color:var(--dim);font-size:13px}
+.rate{position:absolute;bottom:calc(100% + 4px);right:0;font-size:14px;color:var(--dim);white-space:nowrap}
+.handle.v .rate{left:0;right:auto}
+.view{position:fixed;pointer-events:none}
+#gWin{border-radius:4px;box-shadow:0 0 0 8px #22251a,0 0 0 10px #0a0b07,0 8px 30px 10px rgba(0,0,0,.6),inset 0 0 22px 6px rgba(0,0,0,.55);background:linear-gradient(180deg,rgba(70,110,90,.08),rgba(20,50,40,.2))}
+#gScope{border-radius:22%;background:radial-gradient(closest-side,transparent 93%,rgba(0,0,0,.85) 97%,#24271b 99%);box-shadow:0 0 0 6px #24271b,0 0 0 8px #0a0b07,0 8px 30px 10px rgba(0,0,0,.6)}
+#gScope .ret{position:absolute;inset:0;width:100%;height:100%}
+#gScope .ret text{paint-order:stroke;stroke:rgba(220,225,200,.35);stroke-width:.4px}
+#gMid{position:fixed;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center}
+#gWeapon{display:flex;background:var(--panel);border-radius:10px;padding:3px;gap:2px}
+#gWeapon button{min-height:44px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--dim);font:600 15px/1 "Saira Condensed",sans-serif;cursor:pointer}
+#gWeapon button.on{background:var(--ink);color:#15170f}
+#gFire{width:58px;height:58px;border-radius:50%;border:2px solid #f0d6c8;background:radial-gradient(circle at 40% 35%,#c4422f,#7a1f14);color:#fff;font:700 14px/1 "Saira Condensed",sans-serif;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.5)}
+#gFire:active{transform:scale(.95)}
+#toast{position:fixed;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 70px);transform:translateX(-50%);background:var(--panel);padding:6px 12px;border-radius:9px;font-size:15px;opacity:0;transition:opacity .25s;pointer-events:none}
+#toast.show{opacity:1}
+body:not([data-station=commander]) .cmdr,body:not([data-station=gunner]) .gnr{display:none!important}
+
 #rotate{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,9,5,.92);padding:24px;text-align:center}
 #rotate[hidden]{display:none}
 #rotate h2{margin:0 0 6px;font-size:30px;line-height:1.05}
@@ -67,14 +78,19 @@ body[data-station=outside] .cmdr{display:none}
 <button id="next" class="side cmdr" aria-label="Vision block to the right">&rsaquo;</button>
 <div id="orient"></div>
 <div id="info">
-  <div class="read"><div class="cmdr"><b id="blockName">Block 1 of 6 · front</b></div><span id="turretRead">Turret 000° · Gun +0.0°</span></div>
-  <button id="testBtn">Test gun</button>
+  <div class="read"><div class="cmdr"><b id="blockName">Block 1 of 6 · front</b></div><div class="gnr"><b id="weaponName">75 mm M3</b></div><span id="turretRead">Turret 000° · Gun +0.0°</span></div>
 </div>
-<div id="ovr" class="cmdr" role="slider" aria-label="Commander's traverse override" aria-valuemin="-1" aria-valuemax="1" aria-valuenow="0"><div id="ovrRate">Override</div><div id="knob"></div></div>
-<div id="test" hidden>
-  <label>Gun elevation <b id="vG">+0.0°</b><input id="sG" type="range" min="-10" max="25" step="0.5" value="0"></label>
-  <small>Stand-in for the gunner's elevation.</small>
+<div id="ovr" class="handle h cmdr" aria-label="Commander's traverse override"><div class="rate" id="ovrRate">Override</div><div class="knob"></div></div>
+
+<div id="gWin" class="view gnr" aria-hidden="true"></div>
+<div id="gScope" class="view gnr" aria-hidden="true"></div>
+<div id="gElev" class="handle v gnr" aria-label="Gun elevation"><div class="rate" id="elevRate">+0.0°</div><div class="knob"></div></div>
+<div id="gTrav" class="handle h gnr" aria-label="Turret traverse"><div class="rate" id="travRate">Traverse</div><div class="knob"></div></div>
+<div id="gMid" class="gnr">
+  <div id="gWeapon" role="group" aria-label="Weapon"><button data-w="main">75 mm</button><button data-w="coax">Coax</button></div>
+  <button id="gFire">FIRE</button>
 </div>
+<div id="toast" role="status"></div>
 <div id="rotate" hidden>
   <div><h2>Turn your phone sideways</h2><p>The cupola view is laid out for landscape.</p><button id="rotateOk">Use it upright anyway</button></div>
 </div>
