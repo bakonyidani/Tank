@@ -358,9 +358,10 @@ export function buildSherman() {
   }
 
   // Gunner's M4 periscope head on the roof, front right.
-  add(turret, new THREE.BoxGeometry(0.16, 0.16, 0.2), M.steel, 0.4, 0.69, -0.4);
-  add(turret, new THREE.BoxGeometry(0.13, 0.08, 0.01), M.glass, 0.4, 0.71, -0.505);
-  mount(turret, 'gunnerPeriscope', 0.4, 0.71, -0.52, 0, STATION_COLORS.gunner, mounts, markers);
+  // Kept low so it does not block the commander's front vision block behind it.
+  add(turret, new THREE.BoxGeometry(0.16, 0.14, 0.2), M.steel, 0.42, 0.62, -0.42);
+  add(turret, new THREE.BoxGeometry(0.13, 0.07, 0.01), M.glass, 0.42, 0.64, -0.525);
+  mount(turret, 'gunnerPeriscope', 0.42, 0.64, -0.54, 0, STATION_COLORS.gunner, mounts, markers);
 
   // Gun on its trunnions, behind the M34A1 mantlet.
   const gun = new THREE.Group();

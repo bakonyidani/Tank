@@ -1,4 +1,78 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tank experiments</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#070807;color:#b9f5c4;font:18px/1.4 system-ui,sans-serif}a{color:#b9f5c4;display:inline-block;padding:14px 18px;border:1px solid #b9f5c466;border-radius:10px;text-decoration:none}</style></head>
-<body><main><h1>Tank experiments</h1><p><a href="sherman/">Sherman model (orbit view)</a></p><p><a href="periscope/">Commander's periscope (gyro)</a></p></main></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Sherman crew</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: inside the turret, terse crew-station labels
+   IDEA: the commander's seat under the vision cupola, steel all round, light only through the block
+   PICTURE: the live view through one rectangular unity vision block, centred
+   COLOUR and TYPE: dark painted steel, olive drab, pale stencil white, amber for the active block; Saira Condensed
+   LAYOUT: station tabs on top, the slit in the middle with ‹ › either side, orientation icon bottom left, readouts bottom right */
+:root{color-scheme:dark;--steel:#15170f;--ink:#e6ebd2;--dim:rgba(230,235,210,.62);--amber:#ffb23e;--panel:rgba(30,34,20,.86)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;touch-action:none;color:var(--ink);font:500 16px/1.3 "Saira Condensed",system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body{background:radial-gradient(ellipse 70% 60% at 50% 45%,#2a2d1f 0%,#17190f 55%,#0b0c07 100%)}
+body[data-station=outside]{background:#b4c2c0}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+#tabs{position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:4px;background:var(--panel);padding:4px;border-radius:12px;max-width:calc(100vw - 16px);overflow-x:auto}
+#tabs button{min-height:40px;padding:0 12px;border:0;border-radius:9px;background:transparent;color:var(--dim);font:600 16px/1 "Saira Condensed",sans-serif;white-space:nowrap;cursor:pointer}
+#tabs button.on{background:var(--ink);color:#15170f}
+#tabs button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+#frame{position:fixed;pointer-events:none;border-radius:4px;box-shadow:0 0 0 10px #22251a,0 0 0 12px #0a0b07,0 10px 40px 14px rgba(0,0,0,.7),inset 0 0 26px 8px rgba(0,0,0,.6);background:linear-gradient(180deg,rgba(70,110,90,.10),rgba(20,50,40,.22))}
+#frame.blink{animation:blink .16s ease-out}
+@keyframes blink{0%{background:#000}100%{background:linear-gradient(180deg,rgba(70,110,90,.10),rgba(20,50,40,.22))}}
+.side{position:fixed;top:50%;width:56px;height:72px;border-radius:12px;border:1px solid rgba(230,235,210,.3);background:var(--panel);color:var(--ink);font:700 34px/1 "Saira Condensed",sans-serif;cursor:pointer;transform:translateY(-50%)}
+.side:active{background:rgba(255,178,62,.25)}
+#prev{left:calc(max(10px,env(safe-area-inset-left)))}
+#next{right:calc(max(10px,env(safe-area-inset-right)))}
+#orient{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));width:min(26vh,130px);height:min(26vh,130px);background:var(--panel);border-radius:50%;padding:6px}
+#orient svg{width:100%;height:100%;display:block;overflow:visible}
+#info{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));text-align:right;display:grid;gap:6px;justify-items:end}
+#info .read{background:var(--panel);padding:6px 10px;border-radius:10px;font-size:16px;line-height:1.25}
+#info .read b{font-weight:700;color:var(--amber)}
+#info .read span{color:var(--dim)}
+#testBtn{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid rgba(230,235,210,.3);background:var(--panel);color:var(--dim);font:600 15px/1 "Saira Condensed",sans-serif;cursor:pointer}
+#testBtn.on{color:var(--amber);border-color:var(--amber)}
+#test{position:fixed;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));width:min(52vw,460px);background:var(--panel);border-radius:12px;padding:6px 12px;display:grid;gap:2px}
+#test[hidden]{display:none}
+#test label{font-size:15px;color:var(--dim)}
+#test label b{float:right;color:var(--ink)}
+#test input{width:100%;height:28px;margin:0;accent-color:var(--amber)}
+#test small{color:var(--dim);font-size:13px}
+body[data-station=outside] .cmdr{display:none}
+#rotate{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,9,5,.92);padding:24px;text-align:center}
+#rotate[hidden]{display:none}
+#rotate h2{margin:0 0 6px;font-size:30px;line-height:1.05}
+#rotate p{margin:0 0 14px;color:var(--dim)}
+#rotate button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--ink);background:transparent;color:var(--ink);font:600 16px/1 "Saira Condensed",sans-serif}
+@media (max-height:380px){#tabs button{min-height:36px;padding:0 9px;font-size:15px}#info .read{font-size:14px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body data-station="commander">
+<canvas id="gl"></canvas>
+<nav id="tabs" aria-label="Crew station"></nav>
+<div id="frame" class="cmdr" aria-hidden="true"></div>
+<button id="prev" class="side cmdr" aria-label="Vision block to the left">&lsaquo;</button>
+<button id="next" class="side cmdr" aria-label="Vision block to the right">&rsaquo;</button>
+<div id="orient"></div>
+<div id="info">
+  <div class="read"><div class="cmdr"><b id="blockName">Block 1 of 6 · front</b></div><span id="turretRead">Turret 000° · Gun +0.0°</span></div>
+  <button id="testBtn">Test turret</button>
+</div>
+<div id="test" hidden>
+  <label>Turret traverse <b id="vT">000°</b><input id="sT" type="range" min="-180" max="180" step="1" value="0"></label>
+  <label>Gun elevation <b id="vG">+0.0°</b><input id="sG" type="range" min="-10" max="25" step="0.5" value="0"></label>
+  <small>Stand-in for the gunner's controls.</small>
+</div>
+<div id="rotate" hidden>
+  <div><h2>Turn your phone sideways</h2><p>The cupola view is laid out for landscape.</p><button id="rotateOk">Use it upright anyway</button></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
