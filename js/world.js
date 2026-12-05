@@ -1,5 +1,6 @@
 // The test field from the gyro periscope experiment: flat ground, haze, distant hills,
 // and simple props placed around the origin at 30 m to 1.8 km. North is -Z, east is +X.
+// The northern half (in front of the tank's start) is a firing range: no clutter, just targets at marked ranges.
 import * as THREE from 'three';
 
 const D = Math.PI / 180;
@@ -64,6 +65,50 @@ function buildProp(p) {
   return g;
 }
 
+/**
+ * Firing range targets: a tank-sized hulk with a range board beside it. Ranges cover the 75 mm's
+ * useful direct-fire band. Bearing is degrees from north, facing is the hulk's side-on angle to the gun.
+ * @typedef {{dist:number, bearing:number, facing:'side'|'front'}} RangeTarget
+ * @type {RangeTarget[]}
+ */
+export const RANGE_TARGETS = [
+  {dist:200, bearing:-32, facing:'front'}, {dist:400, bearing:22, facing:'side'}, {dist:600, bearing:-12, facing:'side'},
+  {dist:800, bearing:38, facing:'front'}, {dist:1000, bearing:4, facing:'side'}, {dist:1200, bearing:-40, facing:'side'},
+  {dist:1500, bearing:18, facing:'front'}, {dist:2000, bearing:-8, facing:'side'}, {dist:2500, bearing:30, facing:'side'}
+];
+
+/** Range board: white board on a post with the range in big black numbers. @param {number} dist */
+function rangeBoard(dist) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d'));
+  g.fillStyle = '#f0f0ea'; g.fillRect(0, 0, 256, 128);
+  g.fillStyle = '#111'; g.font = 'bold 96px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(String(dist), 128, 70);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const b = new THREE.Group();
+  const w = 2 + dist / 400; // bigger boards further out so they stay readable in the sights
+  part(b, new THREE.BoxGeometry(0.15, 1.6 + w / 2, 0.15), M.trunk, 0, (1.6 + w / 2) / 2, 0);
+  part(b, new THREE.PlaneGeometry(w, w / 2), new THREE.MeshBasicMaterial({map:tex, side:THREE.DoubleSide, fog:true}), 0, 1.6 + w / 4, 0.09);
+  return b;
+}
+
+/** @param {RangeTarget} t */
+function buildTarget(t) {
+  const g = new THREE.Group();
+  const hulk = buildProp({kind:'tank', bearing:0, dist:0, size:1});
+  hulk.rotation.y = t.facing === 'side' ? Math.PI / 2 : Math.PI; // 'front': gun pointing at us
+  g.add(hulk);
+  const board = rangeBoard(t.dist);
+  board.position.set(6, 0, 0);
+  g.add(board);
+  // Face the whole thing back toward the start.
+  g.position.set(Math.sin(t.bearing * D) * t.dist, 0, -Math.cos(t.bearing * D) * t.dist);
+  g.rotation.y = -t.bearing * D;
+  return g;
+}
+
 /** Same seed and layout as the gyro test. @returns {Prop[]} */
 function makeProps() {
   const r = rng(1944);
@@ -107,7 +152,8 @@ export function createWorld() {
   scene.add(grid);
 
   const props = new THREE.Group();
-  for (const p of makeProps()) props.add(buildProp(p));
+  for (const p of makeProps()) if (p.bearing > 100 && p.bearing < 260) props.add(buildProp(p)); // keep the range clear
+  for (const t of RANGE_TARGETS) props.add(buildTarget(t));
   // Red and white aiming post 50 m due north.
   const post = new THREE.Group();
   for (let i = 0; i < 6; i++) part(post, new THREE.CylinderGeometry(0.12, 0.12, 0.8, 8), i % 2 ? M.white : M.red, 0, 0.4 + i * 0.8, 0);

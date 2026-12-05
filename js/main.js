@@ -10,6 +10,8 @@ import {buildReticle} from './reticle.js';
 import {createDriverControls} from './driver.js';
 import {createEngine, stepDrivetrain, rpmOf} from './drivetrain.js';
 import {createBowControls} from './bowgunner.js';
+import {ROUNDS} from './ballistics.js';
+import {createShots} from './shots.js';
 
 const D = Math.PI / 180;
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -264,15 +266,35 @@ $('gTele').addEventListener('click', () => setSight('periscope'));
 
 /** @type {number|undefined} */
 let toastTimer;
-/** @param {string} msg */
-function showToast(msg) {
+/** @param {string} msg @param {number} [ms] how long it shows */
+function showToast(msg, ms = 1800) {
   const t = $('toast');
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => t.classList.remove('show'), 1800);
+  toastTimer = window.setTimeout(() => t.classList.remove('show'), ms);
 }
-$('gFire').addEventListener('click', () => showToast('Firing is not wired up yet'));
+
+/* ---------- main gun ---------- */
+// For now the gun is always loaded with HE. The firing vector comes straight from the muzzle's
+// world orientation, so hull heading (and later hull tilt on terrain), turret traverse and gun
+// elevation are all in it. The tank's own motion is added to the shell's.
+const shots = createShots(world.scene, (hit) => {
+  showToast(`${hit.round.name}: ${Math.round(hit.range)} m · ${hit.t.toFixed(2)} s · ${Math.round(hit.v)} m/s at impact`, 4000);
+});
+const muzzlePos = new THREE.Vector3(), muzzleDir = new THREE.Vector3(), muzzleQuat = new THREE.Quaternion();
+function fireMainGun() {
+  if (game.gunner.weapon !== 'main') { showToast('Coax is not in yet'); return; }
+  const round = ROUNDS.he;
+  const m = rig.mounts.gunMuzzle;
+  m.getWorldPosition(muzzlePos);
+  m.getWorldQuaternion(muzzleQuat);
+  muzzleDir.set(0, 0, -1).applyQuaternion(muzzleQuat);
+  const t = game.tank;
+  const tv = [Math.sin(t.heading * D) * t.speed, 0, -Math.cos(t.heading * D) * t.speed];
+  shots.fire(round, muzzlePos.toArray(), [0, 1, 2].map((i) => muzzleDir.getComponent(i) * round.v0 + tv[i]));
+}
+$('gFire').addEventListener('click', fireMainGun);
 
 /* ---------- driver controls (no driving yet) ---------- */
 /** M4 controlled differential: one lever fully back turns about a fixed ~9.4 m (31 ft) radius. */
@@ -323,6 +345,7 @@ function updateDriverControls() {
 const keys = new Set();
 window.addEventListener('keydown', (e) => {
   keys.add(e.key.toLowerCase());
+  if (game.station === 'gunner' && e.key === ' ' && !e.repeat) fireMainGun();
   if (game.station === 'commander') {
     if (e.key === 'ArrowLeft' || e.key === ',' || e.key === '<') stepBlock(-1);
     if (e.key === 'ArrowRight' || e.key === '.' || e.key === '>') stepBlock(1);
@@ -402,6 +425,7 @@ function frame(now) {
   updateTurret(dt);
   updateDrive(dt);
   applyTank(game.tank);
+  shots.update(dt);
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
   renderer.clear();
