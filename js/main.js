@@ -13,6 +13,7 @@ import {createBowControls} from './bowgunner.js';
 import {ROUNDS} from './ballistics.js';
 import {createShots} from './shots.js';
 import {createFx} from './fx.js';
+import {createHullMotion, stepHull, recoil} from './hullmotion.js';
 
 const D = Math.PI / 180;
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -97,12 +98,16 @@ orbit.maxDistance = 60;
 orbit.maxPolarAngle = 88 * D;
 orbit.enabled = false;
 
+const hull = createHullMotion();
+/** Gun elevation in the turret: the gunner's setting plus the stabilizer's correction. */
+const gunInTurret = () => game.tank.gunDeg + hull.stab;
+
 /** @param {TankState} t */
 function applyTank(t) {
-  rig.root.position.set(t.x, 0, t.z);
-  rig.root.rotation.y = -t.heading * D;
+  rig.root.position.set(t.x, hull.heave, t.z);
+  rig.root.rotation.set(hull.pitch * D, -t.heading * D, hull.roll * D, 'YXZ');
   rig.turret.rotation.y = -t.turretDeg * D;
-  rig.gun.rotation.x = t.gunDeg * D;
+  rig.gun.rotation.x = gunInTurret() * D;
   rig.bowMg.rotation.set(game.bowGunner.elev * D, -game.bowGunner.trav * D, 0, 'YXZ');
   rig.root.updateMatrixWorld(true);
 }
@@ -343,6 +348,7 @@ function fireMainGun() {
   const tv = [Math.sin(t.heading * D) * t.speed, 0, -Math.cos(t.heading * D) * t.speed];
   shots.fire(round, muzzlePos.toArray(), [0, 1, 2].map((i) => muzzleDir.getComponent(i) * round.v0 + tv[i]));
   fx.muzzleFlash(muzzlePos.toArray());
+  recoil(hull, t.turretDeg);
 }
 $('gFire').addEventListener('click', fireMainGun);
 
@@ -368,7 +374,9 @@ function updateDrive(dt) {
   const steer = dv.rightBrake - dv.leftBrake; // + turns right
   const brake = both + STEER.scrub * Math.abs(steer);
   const r = stepDrivetrain(engine, {gear:dv.gear, clutch:dv.clutch, throttle:dv.throttle, brake, starter:dv.starter}, t.speed, dt);
+  const accel = (r.v - t.speed) / Math.max(dt, 1e-3);
   t.speed = r.v;
+  stepHull(hull, t.speed, accel, t.turretDeg, dt);
   // No neutral steer: with the tank stopped the levers only brake. In reverse the nose swings the other way.
   const yawTarget = steer * t.speed / STEER.minRadius / D;
   t.yawRate += (yawTarget - t.yawRate) * Math.min(1, dt / STEER.lag);
@@ -479,17 +487,18 @@ function frame(now) {
   fx.update(dt);
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
-  // Rendering a scene with a background colour leaves that colour as the clear colour, so reset it:
-  // outside the sights the canvas must stay see-through and show the dark station background.
-  renderer.setClearColor(0x000000, 0);
+  // Normal view: the area around the sights is the haze colour (rendering the scene leaves it as the
+  // clear colour, and Daniel liked that look). Fullscreen: see-through, so the black background shows.
+  if (full) renderer.setClearColor(0x000000, 0);
+  else renderer.setClearColor(/** @type {THREE.Color} */ (world.scene.background), 1);
   renderer.clear();
   if (game.station === 'commander') {
     renderView('commander' + game.commander.block, rects.block, BLOCK_HFOV, BLOCK_TILT);
   } else if (game.station === 'gunner') {
     if (game.gunner.sight === 'periscope') {
       // The periscope head is linked to the gun, so both views follow elevation.
-      renderView('gunnerPeriscope', rects.win, PERISCOPE_HFOV, game.tank.gunDeg);
-      renderView('gunnerPeriscope', rects.scope, TELESCOPE_FOV, game.tank.gunDeg);
+      renderView('gunnerPeriscope', rects.win, PERISCOPE_HFOV, gunInTurret());
+      renderView('gunnerPeriscope', rects.scope, TELESCOPE_FOV, gunInTurret());
     } else {
       renderView('gunnerTelescope', rects.tele, m70Fov, 0); // mounted on the gun itself
     }
