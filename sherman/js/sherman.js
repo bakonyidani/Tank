@@ -326,7 +326,14 @@ export function buildSherman() {
   add(turret, turretShell(), M.olive, 0, 0, 0);
   add(turret, new THREE.CylinderGeometry(0.86, 0.86, 0.04, 28), M.oliveDark, 0, 0.0, 0.02);     // turret ring, seen under the recess
   // Bustle: overhangs the engine deck at the rear, lower than the roof, with a chamfered top edge.
-  turret.add(profileSlab([[-0.6, 0.1], [-1.3, 0.14], [-1.43, 0.28], [-1.4, 0.48], [-1.27, 0.6], [-0.6, 0.64]], 1.3, M.olive));
+  {
+    const bustle = profileSlab([[-0.6, 0.1], [-1.3, 0.14], [-1.43, 0.28], [-1.4, 0.48], [-1.27, 0.6], [-0.6, 0.64]], 1.3, M.olive);
+    // Taper in plan: full 1.3 m width where it leaves the turret, about 1.05 m at the rear plate.
+    const p = bustle.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * (1 - 0.2 * Math.max(0, p.getZ(i) - 0.6) / 0.83));
+    bustle.geometry.computeVertexNormals();
+    turret.add(bustle);
+  }
   // Fixed gun shield that the mantlet rocks against, filling the gap to the sloped front face.
   add(turret, new THREE.BoxGeometry(1.05, 0.62, 0.4), M.olive, 0, 0.33, -0.66);
   add(turret, new THREE.CylinderGeometry(0.08, 0.1, 0.12, 10), M.oliveDark, -0.45, 0.66, 1.1);  // radio antenna base
@@ -340,14 +347,14 @@ export function buildSherman() {
 
   // Commander's vision cupola, right rear, with six blocks every 60°.
   const cup = new THREE.Vector3(0.4, 0.68, 0.3);
-  add(turret, new THREE.CylinderGeometry(0.36, 0.38, 0.38, 18), M.olive, cup.x, cup.y + 0.07, cup.z); // reaches down onto the curved roof edge
-  add(turret, new THREE.CylinderGeometry(0.3, 0.3, 0.04, 16), M.oliveDark, cup.x, cup.y + 0.28, cup.z);
+  add(turret, new THREE.CylinderGeometry(0.36, 0.38, 0.28, 18), M.olive, cup.x, cup.y + 0.02, cup.z); // reaches down onto the curved roof edge
+  add(turret, new THREE.CylinderGeometry(0.3, 0.3, 0.04, 16), M.oliveDark, cup.x, cup.y + 0.175, cup.z);
   for (let i = 0; i < 6; i++) {
     const a = i * Math.PI / 3; // 0 = straight ahead, clockwise seen from above
     const dx = Math.sin(a), dz = -Math.cos(a);
-    const block = add(turret, new THREE.BoxGeometry(0.15, 0.09, 0.04), M.glass, cup.x + dx * 0.37, cup.y + 0.15, cup.z + dz * 0.37);
+    const block = add(turret, new THREE.BoxGeometry(0.15, 0.09, 0.04), M.glass, cup.x + dx * 0.37, cup.y + 0.09, cup.z + dz * 0.37);
     block.rotation.y = -a;
-    mount(turret, 'commander' + i, cup.x + dx * 0.4, cup.y + 0.15, cup.z + dz * 0.4, -a, STATION_COLORS.commander, mounts, markers);
+    mount(turret, 'commander' + i, cup.x + dx * 0.4, cup.y + 0.09, cup.z + dz * 0.4, -a, STATION_COLORS.commander, mounts, markers);
   }
 
   // Gunner's M4 periscope head on the roof, front right.
