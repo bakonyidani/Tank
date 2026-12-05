@@ -193,6 +193,60 @@ function finalDriveProfile() {
   return pts;
 }
 
+/**
+ * Turret shell as a low-poly loft. Walls stand nearly vertical all round, roll over to the roof in a few facets,
+ * the front face leans back behind the mantlet, and the base steps in above the turret ring.
+ * Plan outline: a squarish superellipse, longer to the rear for the bustle. Angle 0 is straight ahead (-Z), clockwise from above.
+ * @returns {THREE.BufferGeometry}
+ */
+function turretShell() {
+  const SEG = 32;
+  const half = 0.95, front = 1.0, rear = 1.22, n = 2.6;
+  /** @type {{y:number, inset:number}[]} levels from the ring up to the roof edge */
+  const levels = [
+    {y:0, inset:0.1}, {y:0.07, inset:0.01}, {y:0.47, inset:0}, {y:0.56, inset:0.05}, {y:0.62, inset:0.13}, {y:0.66, inset:0.26}
+  ];
+  const TOP = 0.66, LEAN = 0.34; // front face sets back this far over the wall height
+  /** @param {number} a */
+  const pw = (a) => Math.sign(a) * Math.pow(Math.abs(a), 2 / n);
+  /** @type {number[]} */
+  const pos = [];
+  for (const lv of levels) {
+    for (let i = 0; i < SEG; i++) {
+      const a = i / SEG * Math.PI * 2;
+      const sx = Math.sin(a), cz = Math.cos(a);
+      const ox = pw(sx) * half, oz = cz > 0 ? -pw(cz) * front : -pw(cz) * rear;
+      const len = Math.hypot(ox, oz), k = (len - lv.inset) / len;
+      // weight of the sloped front face: full straight ahead, gone by about ±55°
+      const w = cz > 0.55 ? Math.min(1, (cz - 0.55) / 0.3) : 0;
+      const lean = w * LEAN * Math.max(0, lv.y - 0.07) / (TOP - 0.07);
+      pos.push(ox * k, lv.y, oz * k + lean);
+    }
+  }
+  const topCentre = pos.length / 3;
+  pos.push(0, TOP + 0.02, 0.05);
+  const bottomCentre = topCentre + 1;
+  pos.push(0, 0, 0);
+  /** @type {number[]} */
+  const idx = [];
+  for (let l = 0; l < levels.length - 1; l++) {
+    for (let i = 0; i < SEG; i++) {
+      const a = l * SEG + i, b = l * SEG + (i + 1) % SEG, c = a + SEG, d = b + SEG;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  const last = (levels.length - 1) * SEG;
+  for (let i = 0; i < SEG; i++) {
+    idx.push(last + i, topCentre, last + (i + 1) % SEG);
+    idx.push(i, (i + 1) % SEG, bottomCentre);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 /** @returns {ShermanRig} */
 export function buildSherman() {
   /** @type {Record<string, THREE.Object3D>} */
@@ -269,21 +323,20 @@ export function buildSherman() {
   const turret = new THREE.Group();
   turret.position.set(0, 1.82, 0.05);
   hull.add(turret);
-  add(turret, new THREE.CylinderGeometry(0.82, 0.97, 0.68, 22), M.olive, 0, 0.34, 0).scale.set(1, 1, 1.15);
-  add(turret, new THREE.BoxGeometry(1.25, 0.46, 0.52), M.olive, 0, 0.3, 0.98);        // bustle
-  add(turret, new THREE.CylinderGeometry(0.08, 0.1, 0.12, 10), M.oliveDark, -0.55, 0.62, 0.95); // radio antenna base
+  add(turret, turretShell(), M.olive, 0, 0, 0);
+  add(turret, new THREE.CylinderGeometry(0.86, 0.86, 0.04, 28), M.oliveDark, 0, 0.0, 0.02);     // turret ring, seen under the recess
+  add(turret, new THREE.CylinderGeometry(0.08, 0.1, 0.12, 10), M.oliveDark, -0.5, 0.7, 0.75);   // radio antenna base
   add(turret, new THREE.CylinderGeometry(0.31, 0.31, 0.03, 16), M.oliveDark, -0.4, 0.69, 0.25);  // loader hatch
   for (const s of [-1, 1]) {
     const star = starDecal(0.48);
-    star.position.set(s * 0.93, 0.36, 0.15);
+    star.position.set(s * 0.957, 0.3, 0.2);
     star.rotation.y = s * Math.PI / 2;
-    star.rotation.z = s * -0.17;
     turret.add(star);
   }
 
   // Commander's vision cupola, right rear, with six blocks every 60°.
   const cup = new THREE.Vector3(0.4, 0.68, 0.3);
-  add(turret, new THREE.CylinderGeometry(0.36, 0.38, 0.26, 18), M.olive, cup.x, cup.y + 0.13, cup.z);
+  add(turret, new THREE.CylinderGeometry(0.36, 0.38, 0.38, 18), M.olive, cup.x, cup.y + 0.07, cup.z); // reaches down onto the curved roof edge
   add(turret, new THREE.CylinderGeometry(0.3, 0.3, 0.04, 16), M.oliveDark, cup.x, cup.y + 0.28, cup.z);
   for (let i = 0; i < 6; i++) {
     const a = i * Math.PI / 3; // 0 = straight ahead, clockwise seen from above
@@ -294,9 +347,9 @@ export function buildSherman() {
   }
 
   // Gunner's M4 periscope head on the roof, front right.
-  add(turret, new THREE.BoxGeometry(0.16, 0.14, 0.2), M.steel, 0.42, 0.75, -0.55);
-  add(turret, new THREE.BoxGeometry(0.13, 0.08, 0.01), M.glass, 0.42, 0.76, -0.655);
-  mount(turret, 'gunnerPeriscope', 0.42, 0.76, -0.67, 0, STATION_COLORS.gunner, mounts, markers);
+  add(turret, new THREE.BoxGeometry(0.16, 0.16, 0.2), M.steel, 0.4, 0.69, -0.4);
+  add(turret, new THREE.BoxGeometry(0.13, 0.08, 0.01), M.glass, 0.4, 0.71, -0.505);
+  mount(turret, 'gunnerPeriscope', 0.4, 0.71, -0.52, 0, STATION_COLORS.gunner, mounts, markers);
 
   // Gun on its trunnions, behind the M34A1 mantlet.
   const gun = new THREE.Group();
