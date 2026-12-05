@@ -11,7 +11,7 @@ import {createDriverControls} from './driver.js';
 import {createEngine, stepDrivetrain, rpmOf} from './drivetrain.js';
 import {createBowControls} from './bowgunner.js';
 import {ROUNDS, MG_ROUNDS} from './ballistics.js';
-import {createLoader, orderLoad, stepLoader, safetyOn, fireBreech, setLoadout} from './loader.js';
+import {createLoader, orderLoad, stepLoader, safetyOn, fireBreech} from './loader.js';
 import {createMg, stepMg} from './mg.js';
 import {createShots} from './shots.js';
 import {createFx} from './fx.js';
@@ -76,7 +76,7 @@ const game = {
   commander:{block:0},
   gunner:{weapon:'main', sight:'periscope'},
   driver:{gear:'N', throttle:0, clutch:false, leftBrake:0, rightBrake:0, fuel:0.85, starter:false, running:false, rpm:0, speed:0},
-  bowGunner:{trav:0, elev:0, firing:false}
+  bowGunner:{trav:0, elev:0, firing:false, reloading:false, flash:0}
 };
 
 /* ---------- three.js setup ---------- */
@@ -293,10 +293,17 @@ $('gScope').insertAdjacentHTML('beforeend', buildReticle(TELESCOPE_FOV));
 function renderWeapon() {
   $('gWeapon').dataset.pos = game.gunner.weapon === 'main' ? 't' : 'b';
 }
-$('gWeapon').addEventListener('click', () => {
+/**
+ * Switches flip the moment a finger lands anywhere on them (keyboard Enter/Space still works).
+ * @param {HTMLElement} el @param {() => void} flip
+ */
+function onFlip(el, flip) {
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); flip(); });
+  el.addEventListener('click', (e) => { if (e.detail === 0) flip(); });
+}
+onFlip($('gWeapon'), () => {
   game.gunner.weapon = game.gunner.weapon === 'main' ? 'coax' : 'main';
   renderWeapon();
-renderLoad();
 });
 
 /* Tap a sight to move your eye to the other one. */
@@ -386,21 +393,29 @@ function fireMainGun() {
   recoil(hull, game.tank.turretDeg);
 }
 
-/* Machine guns: the coax fires while the gunner holds FIRE with the switch on COAX; the bow gun while its pad is held. */
+/* Machine guns: the coax fires while the gunner holds FIRE with the switch on COAX; the bow gun while its pad is held.
+   Each runs off a 250-round belt; the loader changes the coax belt, the bow gunner his own. */
 const coax = createMg(), bowMg = createMg();
 let coaxTrigger = false;
-const mgAmmo = () => loader.mg > 0;
-/** @param {string} mountName */
-const mgShoot = (mountName) => (/** @type {boolean} */ tracer, /** @type {number} */ sx, /** @type {number} */ sy) => {
-  loader.mg--;
-  launch(tracer ? MG_ROUNDS.tracer : MG_ROUNDS.ball, mountName, sx, sy);
+const coaxShoot = (/** @type {boolean} */ tracer, /** @type {number} */ sx, /** @type {number} */ sy) => {
+  loader.coax--;
+  launch(tracer ? MG_ROUNDS.tracer : MG_ROUNDS.ball, 'coaxMuzzle', sx, sy);
+  fx.mgFlash(muzzlePos.toArray());
 };
-const coaxShoot = mgShoot('coaxMuzzle'), bowShoot = mgShoot('bowMgMuzzle');
+const bowShoot = (/** @type {boolean} */ tracer, /** @type {number} */ sx, /** @type {number} */ sy) => {
+  loader.bow--;
+  launch(tracer ? MG_ROUNDS.tracer : MG_ROUNDS.ball, 'bowMgMuzzle', sx, sy);
+  fx.mgFlash(muzzlePos.toArray());
+  game.bowGunner.flash = 0.05; // the glow under the periscope
+};
 /** @param {number} dt */
 function updateGuns(dt) {
-  if (stepLoader(loader, dt) && game.station === 'gunner') showToast(`${loader.breech?.toUpperCase()} up`);
-  stepMg(coax, coaxTrigger && game.gunner.weapon === 'coax', dt, mgAmmo, coaxShoot);
-  stepMg(bowMg, game.bowGunner.firing, dt, mgAmmo, bowShoot);
+  const done = stepLoader(loader, dt);
+  if (done.bow && game.station === 'bowGunner') showToast('Belt in');
+  game.bowGunner.reloading = loader.bowReload > 0;
+  game.bowGunner.flash = Math.max(0, game.bowGunner.flash - dt);
+  stepMg(coax, coaxTrigger && game.gunner.weapon === 'coax', dt, () => loader.coax > 0 && loader.coaxReload === 0, coaxShoot);
+  stepMg(bowMg, game.bowGunner.firing && !game.bowGunner.reloading, dt, () => loader.bow > 0 && loader.bowReload === 0, bowShoot);
 }
 
 const fireBtn = $('gFire');
@@ -416,38 +431,29 @@ function renderLoad() {
   $('cSel').dataset.pos = loader.select === 'ap' ? 't' : 'b';
   $('cAuto').setAttribute('aria-pressed', String(loader.auto));
 }
-$('cSel').addEventListener('click', () => { loader.select = loader.select === 'ap' ? 'he' : 'ap'; renderLoad(); });
-$('cAuto').addEventListener('click', () => {
+onFlip($('cSel'), () => { loader.select = loader.select === 'ap' ? 'he' : 'ap'; renderLoad(); });
+onFlip($('cAuto'), () => {
   loader.auto = !loader.auto;
   renderLoad();
   if (loader.auto && !loader.breech && !loader.loading) orderLoad(loader); // AUTO also starts a load if the gun is empty
 });
 $('cLoadBtn').addEventListener('click', () => { const why = orderLoad(loader); if (why) showToast(why); });
-$('cOut').addEventListener('click', () => { /** @type {HTMLInputElement} */ ($('loadAp')).value = String(loader.ammo.ap); splitLabel(); popup('loadPop', true); });
-function splitLabel() {
-  const ap = Number(/** @type {HTMLInputElement} */ ($('loadAp')).value);
-  $('loadSplit').textContent = `AP ${ap} · HE ${104 - ap}`;
-}
-$('loadAp').addEventListener('input', splitLabel);
-$('loadApply').addEventListener('click', () => {
-  setLoadout(loader, Number(/** @type {HTMLInputElement} */ ($('loadAp')).value));
-  popup('loadPop', false);
-  showToast('Restocked');
-});
-
 /** Ammo counts, loader state and the gunner's ready light. */
 function updateLoadHud() {
   const l = loader;
   const set = (/** @type {string} */ id, /** @type {string} */ v) => { if ($(id).textContent !== v) $(id).textContent = v; };
   set('nAp', String(l.ammo.ap));
   set('nHe', String(l.ammo.he));
-  set('nMg', String(l.mg));
-  const state = l.loading ? `Loading ${l.loading.type.toUpperCase()} ${Math.ceil(l.loading.left)}s` : l.breech ? `${l.breech.toUpperCase()} up` : 'Empty';
+  set('nBox', String(l.boxes));
+  const state = l.loading ? `Loading ${l.loading.type.toUpperCase()} ${Math.ceil(l.loading.left)}s`
+    : l.coaxReload > 0 ? `Coax belt ${Math.ceil(l.coaxReload)}s${l.pending ? ', then load' : ''}`
+    : l.breech ? `${l.breech.toUpperCase()} up` : 'Empty';
   set('cState', state);
+  // Gunner: just the light, no round type. The crew has to say what is up.
   const lamp = $('gLamp');
   const s = l.loading ? 'loading' : l.breech ? 'ready' : 'empty';
   if (lamp.dataset.s !== s) lamp.dataset.s = s;
-  set('gLampLbl', l.breech ? l.breech.toUpperCase() : l.loading ? 'LOADING' : 'EMPTY');
+  set('bBox', `Boxes ${l.boxes}`);
 }
 
 /* ---------- driver controls (no driving yet) ---------- */
@@ -622,6 +628,7 @@ function frame(now) {
 
 layout();
 renderWeapon();
+renderLoad();
 setSight('periscope');
 setStation('commander');
 requestAnimationFrame(frame);

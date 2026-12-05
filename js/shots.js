@@ -47,23 +47,35 @@ export function createShots(scene, targets, onImpact) {
   /** @type {{shot:import('./ballistics.js').Shot, from:number[], left:number}[]} */
   const flying = [];
 
-  // Tracers: bright dots a fixed number of pixels across, so they read at any range and in every sight.
-  const tracerPos = new Float32Array(MAX_TRACERS * 3);
-  const tracerGeo = new THREE.BufferGeometry();
-  tracerGeo.setAttribute('position', new THREE.BufferAttribute(tracerPos, 3));
-  const tracers = new THREE.Points(tracerGeo, new THREE.PointsMaterial({color:0xff5a2a, size:4, sizeAttenuation:false, fog:false, depthWrite:false}));
-  tracers.frustumCulled = false;
-  scene.add(tracers);
+  // Tracers: a bright head a fixed number of pixels across, so it reads at any range and in every sight,
+  // plus a short streak behind it (what the eye keeps of a fast light). From behind, a tracer going away
+  // shrinks to a dot that hardly moves: that is how they really look from the gun.
+  const headPos = new Float32Array(MAX_TRACERS * 3);
+  const streakPos = new Float32Array(MAX_TRACERS * 6);
+  const headGeo = new THREE.BufferGeometry();
+  headGeo.setAttribute('position', new THREE.BufferAttribute(headPos, 3));
+  const streakGeo = new THREE.BufferGeometry();
+  streakGeo.setAttribute('position', new THREE.BufferAttribute(streakPos, 3));
+  const heads = new THREE.Points(headGeo, new THREE.PointsMaterial({color:0xff6a30, size:4, sizeAttenuation:false, fog:false, depthWrite:false}));
+  const streaks = new THREE.LineSegments(streakGeo, new THREE.LineBasicMaterial({color:0xff8a50, fog:false, depthWrite:false}));
+  heads.frustumCulled = streaks.frustumCulled = false;
+  scene.add(heads, streaks);
+  const STREAK_S = 0.04; // seconds of flight the streak covers
   function drawTracers() {
     let n = 0;
     for (const f of flying) {
       const s = f.shot;
-      if (n >= MAX_TRACERS || !s.round.trace || s.t > s.round.trace || s.t < 0.03) continue; // lights a moment after the muzzle
-      tracerPos.set(s.p, n * 3);
+      if (n >= MAX_TRACERS || !s.round.trace || s.t > s.round.trace || s.t < 0.015) continue; // lights just off the muzzle
+      headPos.set(s.p, n * 3);
+      const k = Math.min(STREAK_S, s.t);
+      streakPos.set(s.p, n * 6);
+      streakPos.set([s.p[0] - s.v[0] * k, s.p[1] - s.v[1] * k, s.p[2] - s.v[2] * k], n * 6 + 3);
       n++;
     }
-    tracerGeo.setDrawRange(0, n);
-    /** @type {THREE.BufferAttribute} */ (tracerGeo.getAttribute('position')).needsUpdate = true;
+    headGeo.setDrawRange(0, n);
+    streakGeo.setDrawRange(0, n * 2);
+    /** @type {THREE.BufferAttribute} */ (headGeo.getAttribute('position')).needsUpdate = true;
+    /** @type {THREE.BufferAttribute} */ (streakGeo.getAttribute('position')).needsUpdate = true;
   }
 
   /**

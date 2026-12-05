@@ -55,6 +55,23 @@ export function createFx(scene) {
   scene.add(muzzle);
   let muzzleAge = 1;
 
+  // Machine-gun flashes: a few small, short-lived balls reused in turn.
+  const mgFlashes = Array.from({length:4}, () => {
+    const m = new THREE.Mesh(FLASH_GEO, FLASH_MAT);
+    m.visible = false;
+    scene.add(m);
+    return {m, age:1};
+  });
+  let mgNext = 0;
+  /** @param {number[]} at */
+  function mgFlash(at) {
+    const f = mgFlashes[mgNext];
+    mgNext = (mgNext + 1) % mgFlashes.length;
+    f.m.position.set(at[0], at[1], at[2]);
+    f.m.scale.setScalar(0.12 + Math.random() * 0.1);
+    f.age = 0;
+  }
+
   /** @param {number[]} at */
   function muzzleFlash(at) {
     muzzle.position.set(at[0], at[1], at[2]);
@@ -150,6 +167,7 @@ export function createFx(scene) {
 
   /** @param {number} dt */
   function update(dt) {
+    for (const f of mgFlashes) { f.age += dt; f.m.visible = f.age < 0.035; }
     muzzleAge += dt;
     muzzle.visible = muzzleAge < 0.09;
     if (muzzle.visible) muzzle.scale.setScalar(0.4 + muzzleAge * 14);
@@ -238,5 +256,5 @@ export function createFx(scene) {
     }
   }
 
-  return {muzzleFlash, burst, puff, fire, update};
+  return {muzzleFlash, mgFlash, burst, puff, fire, update};
 }

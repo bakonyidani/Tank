@@ -8,6 +8,8 @@
  * @property {number} trav     degrees, + right
  * @property {number} elev     degrees, + up
  * @property {boolean} firing  trigger held
+ * @property {boolean} reloading  changing the belt: the controls are dead
+ * @property {number} flash    s left of muzzle glow under the periscope
  */
 
 /** Ball mount limits, degrees (approximate). */
@@ -26,6 +28,7 @@ export function createBowControls(b) {
   /** @type {{id:number, x:number, y:number}|null} */
   let grab = null;
   pad.addEventListener('pointerdown', (e) => {
+    if (b.reloading) return; // hands busy with the belt
     pad.setPointerCapture(e.pointerId);
     grab = {id:e.pointerId, x:e.clientX, y:e.clientY};
     pad.classList.add('on');
@@ -33,6 +36,7 @@ export function createBowControls(b) {
   });
   pad.addEventListener('pointermove', (e) => {
     if (!grab || e.pointerId !== grab.id) return;
+    if (b.reloading) { grab = null; b.firing = false; pad.classList.remove('on'); return; }
     b.trav = clamp(b.trav + (e.clientX - grab.x) * DEG_PER_PX, BOW_LIMITS.left, BOW_LIMITS.right);
     b.elev = clamp(b.elev - (e.clientY - grab.y) * DEG_PER_PX, BOW_LIMITS.down, BOW_LIMITS.up);
     grab.x = e.clientX;
@@ -53,7 +57,9 @@ export function createBowControls(b) {
     knob.style.transform = `translate(${(fx * r).toFixed(1)}px,${(-fy * rv).toFixed(1)}px)`;
     const tx = Math.abs(b.trav) < 0.5 ? 'ahead' : `${Math.abs(b.trav).toFixed(0)}° ${b.trav > 0 ? 'R' : 'L'}`;
     const ty = Math.abs(b.elev) < 0.5 ? 'level' : `${Math.abs(b.elev).toFixed(0)}° ${b.elev > 0 ? 'up' : 'down'}`;
-    $('bAimRead').textContent = `${tx} · ${ty}`;
+    $('bAimRead').textContent = b.reloading ? 'Changing belt…' : `${tx} · ${ty}`;
+    pad.classList.toggle('reloading', b.reloading);
+    $('bWin').classList.toggle('flash', b.flash > 0);
   }
   return {update};
 }
