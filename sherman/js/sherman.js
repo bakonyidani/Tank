@@ -23,7 +23,7 @@ const COLORS = {
 /** @param {number} c */
 const mat = (c) => new THREE.MeshLambertMaterial({color:c, flatShading:true});
 const M = {
-  olive:mat(COLORS.olive), oliveDark:mat(COLORS.oliveDark), track:mat(COLORS.track), rubber:mat(COLORS.rubber),
+  olive:mat(COLORS.olive), oliveSmooth:new THREE.MeshLambertMaterial({color:COLORS.olive}), oliveDark:mat(COLORS.oliveDark), track:mat(COLORS.track), rubber:mat(COLORS.rubber),
   steel:mat(COLORS.steel), glass:mat(COLORS.glass), grille:mat(COLORS.grille), light:mat(COLORS.light)
 };
 
@@ -163,6 +163,36 @@ function buildRunningGear(hull, side) {
   }
 }
 
+/**
+ * Side profile of the lower hull: belly, rounded transmission cover, up to the foot of the glacis.
+ * @param {number} grow push the nose curve outward (for flanges)
+ * @returns {P2[]}
+ */
+function noseProfile(grow) {
+  const c = /** @type {P2} */ ([2.3, 0.8]), r = 0.4 + grow, n = 18, D = Math.PI / 180;
+  /** @type {P2[]} */
+  const pts = [[-2.72, 0.42]];
+  for (let i = 0; i <= n; i++) {
+    const a = (-95 + 150 * i / n) * D; // from under the belly, round the nose, to the glacis foot
+    pts.push([c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r]);
+  }
+  pts.push([2.55, 1.14], [-2.85, 1.12]);
+  return pts;
+}
+
+/** Final drive housing profile, centred on the sprocket axle. @returns {P2[]} */
+function finalDriveProfile() {
+  const [cf, cy] = TRACK.sprocket, r = 0.32, n = 14, D = Math.PI / 180;
+  /** @type {P2[]} */
+  const pts = [[2.05, cy - r]];
+  for (let i = 0; i <= n; i++) {
+    const a = (-90 + 180 * i / n) * D;
+    pts.push([cf + Math.cos(a) * r, cy + Math.sin(a) * r]);
+  }
+  pts.push([2.05, cy + r]);
+  return pts;
+}
+
 /** @returns {ShermanRig} */
 export function buildSherman() {
   /** @type {Record<string, THREE.Object3D>} */
@@ -175,10 +205,23 @@ export function buildSherman() {
   const hull = new THREE.Group();
   root.add(hull);
 
-  // Lower hull between the tracks, with the rounded transmission cover at the nose.
-  hull.add(profileSlab([[-2.72, 0.42], [2.35, 0.42], [2.72, 0.52], [2.9, 0.78], [2.86, 1.02], [2.66, 1.12], [-2.85, 1.12]], 1.76, M.olive));
+  // Lower hull between the tracks. The transmission cover rounds over at the nose and sweeps back down to the belly.
+  hull.add(profileSlab(noseProfile(0), 1.76, M.oliveSmooth));
+  // Bolted flanges where the three-piece cover joins, just inboard of the final drives.
+  for (const s of [-1, 1]) {
+    const flange = profileSlab(noseProfile(0.025).filter(([f]) => f > 1.9), 0.04, M.oliveDark);
+    flange.position.x = s * 0.56;
+    hull.add(flange);
+  }
+  // Final drive housings: rounded pods on the sprocket axis, standing proud of the cover at each front corner.
+  for (const s of [-1, 1]) {
+    const pod = profileSlab(finalDriveProfile(), 0.3, M.oliveSmooth);
+    pod.position.x = s * 0.73;
+    hull.add(pod);
+    add(hull, wheelGeo(0.2, 0.06, 16), M.oliveDark, s * 0.9, TRACK.sprocket[1], -TRACK.sprocket[0]); // outer flange to the sprocket
+  }
   // Upper hull over the tracks: 56° glacis, flat roof up to the turret, engine deck sloping down to the rear.
-  hull.add(profileSlab([[-2.88, 1.08], [2.55, 1.08], [2.66, 1.12], [1.55, 1.82], [-1.25, 1.82], [-2.72, 1.7], [-2.88, 1.36]], 2.58, M.olive));
+  hull.add(profileSlab([[-2.88, 1.08], [2.5, 1.08], [2.6, 1.13], [1.55, 1.82], [-1.25, 1.82], [-2.72, 1.7], [-2.88, 1.36]], 2.58, M.olive));
   buildRunningGear(hull, -1);
   buildRunningGear(hull, 1);
 
@@ -191,8 +234,8 @@ export function buildSherman() {
   for (const s of [-1, 1]) add(hull, new THREE.CylinderGeometry(0.07, 0.07, 0.04, 10), M.steel, s * 1.0, deckY(1.75) + 0.01, 1.75).rotation.x = deckTilt;
   // Headlights with brush guards on the glacis corners.
   for (const s of [-1, 1]) {
-    add(hull, new THREE.CylinderGeometry(0.09, 0.09, 0.1, 10).rotateX(Math.PI / 2), M.light, s * 1.0, 1.24, -2.6);
-    add(hull, new THREE.TorusGeometry(0.13, 0.015, 4, 10, Math.PI).rotateX(-Math.PI / 2), M.steel, s * 1.0, 1.24, -2.62);
+    add(hull, new THREE.CylinderGeometry(0.09, 0.09, 0.1, 10).rotateX(Math.PI / 2), M.light, s * 1.0, 1.26, -2.5);
+    add(hull, new THREE.TorusGeometry(0.13, 0.015, 4, 10, Math.PI).rotateX(-Math.PI / 2), M.steel, s * 1.0, 1.26, -2.52);
   }
   // Front fenders.
   for (const s of [-1, 1]) add(hull, new THREE.BoxGeometry(0.44, 0.02, 0.5), M.oliveDark, s * TRACK.x, 1.12, -2.55);
@@ -262,11 +305,11 @@ export function buildSherman() {
   add(gun, new THREE.BoxGeometry(0.95, 0.58, 0.28), M.olive, 0, 0, -0.12);
   add(gun, new THREE.CylinderGeometry(0.13, 0.15, 0.4, 12).rotateX(Math.PI / 2), M.olive, 0, 0, -0.42);
   // 75 mm M3, L/40, 3.0 m overall. Its muzzle ends level with the hull nose (zero overhang with the turret forward).
-  add(gun, new THREE.CylinderGeometry(0.058, 0.066, 1.6, 12).rotateX(Math.PI / 2), M.olive, 0, 0, -1.15);
-  add(gun, new THREE.CylinderGeometry(0.072, 0.072, 0.12, 12).rotateX(Math.PI / 2), M.oliveDark, 0, 0, -1.94);
+  // Tube tapers from about 150 mm across at the mantlet to about 105 mm at the muzzle. No muzzle device.
+  add(gun, new THREE.CylinderGeometry(0.075, 0.052, 1.6, 16).rotateX(Math.PI / 2), M.oliveSmooth, 0, 0, -1.15);
   add(gun, new THREE.CylinderGeometry(0.022, 0.022, 0.22, 8).rotateX(Math.PI / 2), M.steel, -0.26, -0.05, -0.36); // coax .30
   add(gun, new THREE.CylinderGeometry(0.03, 0.03, 0.06, 8).rotateX(Math.PI / 2), M.glass, 0.25, 0.08, -0.29);     // telescope port
-  mount(gun, 'gunMuzzle', 0, 0, -2.0, 0, STATION_COLORS.muzzle, mounts, markers);
+  mount(gun, 'gunMuzzle', 0, 0, -1.95, 0, STATION_COLORS.muzzle, mounts, markers);
   mount(gun, 'coaxMuzzle', -0.26, -0.05, -0.48, 0, STATION_COLORS.muzzle, mounts, markers);
   mount(gun, 'gunnerTelescope', 0.25, 0.08, -0.33, 0, STATION_COLORS.gunner, mounts, markers);
 
