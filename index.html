@@ -165,7 +165,8 @@ body[data-full] :is(.handle,.tiller,.side,#gMid,#dGauges,#dGate,#cLoad,#bAim,#or
 #mapTools button[aria-pressed=true]{background:#c8241c;color:#fff;border-color:#c8241c}
 #mapBtn{position:fixed;left:50%;transform:translateX(-50%);top:max(4px,env(safe-area-inset-top));z-index:3;background:var(--panel);color:var(--ink);border-color:rgba(230,235,210,.3);min-height:28px}
 #mapBtn[aria-pressed=true]{background:rgba(239,231,207,.95);color:#1d1b17}
-body[data-map] #frame,body[data-map] #prev,body[data-map] #next{display:none!important}
+/* Map mode: only the map, its tools and the CUPOLA button to go back. */
+body[data-map] :is(#frame,#prev,#next,#cLoad,#ovr,#cInfo,#orient,#helpBtn){display:none!important}
 #cLoad,#ovr{z-index:2}
 
 /* Info banners: what the loader (commander's screen) or the bow gunner's own hands are busy with. */
@@ -250,7 +251,7 @@ body[data-map] #frame,body[data-map] #prev,body[data-map] #next{display:none!imp
     <h3>Commander</h3>
     <ul>
       <li>‹ › steps between the six cupola vision blocks.</li>
-      <li>MAP (top middle) swaps the vision block for the map sheet: 1,000 m grid, contours every 20 m, your tank in blue with its turret line. Drag to pan, pinch to zoom, Pencil to mark the overlay in red, Clear to wipe it.</li>
+      <li>MAP (top middle) swaps the vision block for the map sheet: 1,000 m grid, contours every 20 m, your tank in blue with its turret line. Drag to pan, pinch to zoom, Pencil to mark the overlay in red, Clear to wipe it. While the map is up the other controls are hidden; CUPOLA takes you back.</li>
       <li>The blade on the roof ahead of block 1 is the vane sight. Lay it on a target, and the gun points that way.</li>
       <li>The handle under your right thumb is the traverse override. It wins over the gunner, up to 24°/s.</li>
       <li>Bottom left, the loader's orders. The switch picks the next round, AP (up) or HE (down). LOAD sends the loader for one. AUTO has him reload the selected type after every shot while any are left. The panel shows the 75 mm rounds left (97 stowed, half AP and half HE to start), the full .30 boxes left, and what the loader is doing. When the coax belt runs out he changes it (about 8 s), and a 75 mm load waits until he is done.</li>
