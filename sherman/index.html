@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Sherman model</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: workshop model stand, factual
+   IDEA: a vehicle on a measured test pad, 1 m grid, with a person for scale
+   PICTURE: the orbitable 3D Sherman filling the screen
+   COLOUR and TYPE: olive drab and stencil white over a hazy field; Saira Condensed
+   LAYOUT: full-screen model, title and dimensions top left, rig controls in a bottom panel */
+:root{color-scheme:dark;--ink:#eef0e2;--dim:rgba(238,240,226,.68);--panel:rgba(22,26,16,.84);--accent:#ffb23e}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#b4c2c0;color:var(--ink);font:500 16px/1.35 "Saira Condensed",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.title{position:fixed;top:max(10px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));background:var(--panel);padding:8px 12px;border-radius:10px;pointer-events:none}
+.title h1{margin:0;font-size:24px;line-height:1.05;font-weight:700}
+.title p{margin:2px 0 0;color:var(--dim);font-size:15px}
+.panel{position:fixed;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));width:min(96vw,720px);background:var(--panel);border-radius:14px;padding:10px 14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 16px}
+label{display:block;font-size:15px;color:var(--dim)}
+label b{color:var(--ink);font-weight:600;float:right}
+input[type=range]{width:100%;height:32px;accent-color:var(--accent);margin:0}
+.row{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+button{font:600 16px/1 "Saira Condensed",system-ui,sans-serif;color:var(--ink);background:rgba(255,255,255,.06);border:1px solid rgba(238,240,226,.35);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+button.on{border-color:var(--accent);color:var(--accent)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.legend{display:none;gap:4px 12px;flex-wrap:wrap;font-size:15px;color:var(--dim)}
+.legend.show{display:flex}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+@media (max-width:560px){.panel{grid-template-columns:minmax(0,1fr);padding:8px 12px}.title h1{font-size:21px}}
+@media (max-height:460px){.panel{grid-template-columns:repeat(3,minmax(0,1fr));padding:6px 12px}input[type=range]{height:26px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div class="title">
+  <h1>M4A3 Sherman (75)</h1>
+  <p id="dims">Loading model…</p>
+</div>
+<div class="panel">
+  <label>Turret <b id="vT">0°</b><input id="sT" type="range" min="-180" max="180" step="1" value="0"></label>
+  <label>Gun elevation <b id="vG">0°</b><input id="sG" type="range" min="-10" max="25" step="0.5" value="0"></label>
+  <label>Bow MG <b id="vB">0°</b><input id="sB" type="range" min="-22" max="22" step="1" value="0"></label>
+  <div class="row">
+    <button id="bMounts" aria-pressed="false">Show crew view mounts</button>
+    <button id="bReset">Reset view</button>
+    <div class="legend" id="legend">
+      <span><i style="background:#ffb23e"></i>Commander ×6</span>
+      <span><i style="background:#ff5a4a"></i>Gunner</span>
+      <span><i style="background:#4ad7ff"></i>Driver</span>
+      <span><i style="background:#7dff7a"></i>Bow gunner</span>
+      <span><i style="background:#fff"></i>Muzzles</span>
+    </div>
+  </div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {buildSherman, syncMarkers} from './js/sherman.js';
+{
+const D = Math.PI / 180;
+const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
+
+const canvas = /** @type {HTMLCanvasElement} */ ($('gl'));
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xb4c2c0);
+scene.fog = new THREE.Fog(0xb4c2c0, 60, 260);
+
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 1000);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.minDistance = 4;
+controls.maxDistance = 40;
+controls.maxPolarAngle = 88 * D;
+const HOME = {pos:new THREE.Vector3(-7.5, 4.2, -8.5), target:new THREE.Vector3(0, 1.2, 0)};
+function resetView() { camera.position.copy(HOME.pos); controls.target.copy(HOME.target); controls.update(); }
+resetView();
+
+scene.add(new THREE.HemisphereLight(0xe8efff, 0x4d4a30, 1.4));
+const sun = new THREE.DirectionalLight(0xfff2dc, 2.2);
+sun.position.set(-8, 14, -6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, {left:-6, right:6, top:6, bottom:-6, near:1, far:40});
+scene.add(sun);
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(800, 800), new THREE.MeshLambertMaterial({color:0x76804f}));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+const pad = new THREE.GridHelper(20, 20, 0x2f351c, 0x4b5330); // 1 m squares
+pad.position.y = 0.01;
+scene.add(pad);
+
+// 1.75 m person for scale, standing off the left front corner.
+{
+  const m = new THREE.MeshLambertMaterial({color:0x3d4a5c});
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 1.1, 4, 10), m);
+  body.position.set(-2.3, 0.75, -2.2);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), new THREE.MeshLambertMaterial({color:0xc9a27e}));
+  head.position.set(-2.3, 1.62, -2.2);
+  for (const o of [body, head]) { o.castShadow = true; scene.add(o); }
+}
+
+const rig = buildSherman();
+rig.root.traverse((o) => { if (/** @type {THREE.Mesh} */ (o).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+scene.add(rig.root, rig.markers);
+
+// Measured with the turret forward and gun level: hull and tracks only, then everything.
+{
+  const box = new THREE.Box3().setFromObject(rig.root);
+  const size = box.getSize(new THREE.Vector3());
+  rig.gun.visible = false;
+  const hullBox = new THREE.Box3().setFromObject(rig.root);
+  rig.gun.visible = true;
+  const hullLen = hullBox.getSize(new THREE.Vector3()).z;
+  $('dims').textContent = `Hull ${hullLen.toFixed(2)} m · overall ${size.z.toFixed(2)} m long · ${size.x.toFixed(2)} m wide · ${size.y.toFixed(2)} m high`;
+}
+
+/** @param {string} id @param {string} out @param {(v:number) => void} apply */
+function bindSlider(id, out, apply) {
+  const s = /** @type {HTMLInputElement} */ ($(id));
+  const f = () => { const v = Number(s.value); $(out).textContent = (v > 0 ? '+' : '') + v + '°'; apply(v); };
+  s.addEventListener('input', f);
+  f();
+}
+// Slider + is clockwise (to the right) for traverse; three.js + rotation.y turns left.
+bindSlider('sT', 'vT', (v) => { rig.turret.rotation.y = -v * D; });
+bindSlider('sG', 'vG', (v) => { rig.gun.rotation.x = v * D; });
+bindSlider('sB', 'vB', (v) => { rig.bowMg.rotation.y = -v * D; });
+
+$('bMounts').addEventListener('click', () => {
+  rig.markers.visible = !rig.markers.visible;
+  $('bMounts').classList.toggle('on', rig.markers.visible);
+  $('bMounts').setAttribute('aria-pressed', String(rig.markers.visible));
+  $('legend').classList.toggle('show', rig.markers.visible);
+});
+$('bReset').addEventListener('click', resetView);
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.fov = w < h ? 55 : 40;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+function frame() {
+  controls.update();
+  syncMarkers(rig);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
