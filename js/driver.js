@@ -1,5 +1,6 @@
 // Driver's controls (no vehicle physics yet):
-// - hand throttle: vertical, stays where you leave it; while held, push it sideways past a detent to hold the clutch in
+// - hand throttle: vertical, stays where you leave it
+// - clutch: held in for as long as your thumb is on the gear lever; it bites back in when you let go
 // - gear lever: an always-visible H-gate (M4 pattern 1-2-4 / R-3-5); drag anywhere on it and the lever follows the slots,
 //   only leaves or enters a gear with the clutch in, and reverse needs the lockout lifted (rest at the R end of the cross gate)
 import {createDial, setDial} from './gauges.js';
@@ -10,10 +11,14 @@ import {createDial, setDial} from './gauges.js';
  * @typedef {Object} DriverState
  * @property {Gear} gear
  * @property {number} throttle  0..1
- * @property {boolean} clutch   true while the clutch pedal is held in (drive disconnected)
+ * @property {boolean} clutch   held in while the gear lever is being moved
  * @property {number} leftBrake  0..1
  * @property {number} rightBrake 0..1
  * @property {number} fuel       0..1 of a full tank (M4A3: 168 US gal)
+ * @property {boolean} starter  starter button held
+ * @property {boolean} running  engine running (from the drivetrain)
+ * @property {number} rpm       from the drivetrain
+ * @property {number} speed     m/s, from the drivetrain
  */
 
 /** Gate geometry in SVG units. M4 pattern: 1 2 4 across the top, R 3 5 across the bottom; the cross gate is neutral. */
@@ -23,7 +28,6 @@ const SLOT = {'0t':'1', '0b':'R', '1t':'2', '1b':'3', '2t':'4', '2b':'5'};
 const ENGAGE = 24;         // gate units from a slot end that count as in gear: about halfway into the slot
 const GAIN = 1.7;          // finger travel multiplier, so short thumb strokes shift
 const SLACK = 22;          // how far the finger may lead the lever before it stops counting
-const CLUTCH_SIDE = 26;    // px of sideways push on the throttle that presses the clutch
 const R_LOCK_MS = 450;     // rest at the R end of the cross gate this long to lift the reverse lockout
 
 /** @param {number} v @param {number} a @param {number} b */
@@ -36,25 +40,26 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function createDriverControls(d, toast) {
   const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
-  /* ----- hand throttle with sideways clutch ----- */
+  /* ----- hand throttle: stays where you leave it ----- */
   const thr = $('dThrottle'), thrKnob = /** @type {HTMLElement} */ (thr.querySelector('.knob'));
-  /** @type {{id:number, x0:number}|null} */
+  /** @type {number|null} */
   let thrHold = null;
-  let thrSide = 0;
   const thrTravel = () => Math.max(10, thr.clientHeight / 2 - thrKnob.offsetHeight / 2 - 4);
   /** @param {PointerEvent} e */
   function thrRead(e) {
     const r = thr.getBoundingClientRect();
-    const fromTop = (e.clientY - (r.top + r.height / 2)) / (2 * thrTravel()) + 0.5;
-    d.throttle = clamp(1 - fromTop, 0, 1);
-    thrSide = clamp(e.clientX - /** @type {{x0:number}} */ (thrHold).x0, -CLUTCH_SIDE - 10, CLUTCH_SIDE + 10);
-    d.clutch = Math.abs(thrSide) > CLUTCH_SIDE;
+    d.throttle = clamp(1 - ((e.clientY - (r.top + r.height / 2)) / (2 * thrTravel()) + 0.5), 0, 1);
   }
-  thr.addEventListener('pointerdown', (e) => { thrHold = {id:e.pointerId, x0:e.clientX}; thr.setPointerCapture(e.pointerId); thrRead(e); });
-  thr.addEventListener('pointermove', (e) => { if (thrHold && e.pointerId === thrHold.id) thrRead(e); });
-  const thrUp = (/** @type {PointerEvent} */ e) => { if (thrHold && e.pointerId === thrHold.id) { thrHold = null; thrSide = 0; d.clutch = false; } };
+  thr.addEventListener('pointerdown', (e) => { thrHold = e.pointerId; thr.setPointerCapture(e.pointerId); thrRead(e); });
+  thr.addEventListener('pointermove', (e) => { if (e.pointerId === thrHold) thrRead(e); });
+  const thrUp = (/** @type {PointerEvent} */ e) => { if (e.pointerId === thrHold) thrHold = null; };
   thr.addEventListener('pointerup', thrUp);
   thr.addEventListener('pointercancel', thrUp);
+
+  /* ----- starter ----- */
+  const startBtn = $('dStart');
+  startBtn.addEventListener('pointerdown', (e) => { startBtn.setPointerCapture(e.pointerId); d.starter = true; });
+  for (const t of ['pointerup', 'pointercancel']) startBtn.addEventListener(t, () => { d.starter = false; });
 
   /* ----- gear lever: always-visible H-gate, drag anywhere on it ----- */
   const gateEl = $('dGate');
@@ -127,13 +132,14 @@ export function createDriverControls(d, toast) {
   let lastGrind = 0;
   function grind() {
     const now = performance.now();
-    if (now - lastGrind > 900) toast('Grind! Hold the clutch in: push the throttle sideways.');
+    if (now - lastGrind > 900) toast('Grind!');
     lastGrind = now;
   }
 
   gateEl.addEventListener('pointerdown', (e) => {
     gateEl.setPointerCapture(e.pointerId);
     grab = {id:e.pointerId, lastX:e.clientX, lastY:e.clientY};
+    d.clutch = true; // your hand on the gear lever means your foot is on the clutch
     finger = {...lever};
   });
   gateEl.addEventListener('pointermove', (e) => {
@@ -153,6 +159,7 @@ export function createDriverControls(d, toast) {
   const gateUp = (/** @type {PointerEvent} */ e) => {
     if (!grab || e.pointerId !== grab.id) return;
     grab = null;
+    d.clutch = false;
     // Let go: a lever past the engage point seats fully in its gear; otherwise it springs back to the cross gate.
     const c = colAt(lever.x);
     if (c >= 0) lever = {x:lever.x, y:d.gear === 'N' ? G.mid : lever.y < G.mid ? G.top : G.bottom};
@@ -189,15 +196,15 @@ export function createDriverControls(d, toast) {
   /** Call every frame while the driver station is shown. */
   function update() {
     const tt = thrTravel();
-    thrKnob.style.transform = `translate(${(thrSide * 0.6).toFixed(1)}px, ${(tt - d.throttle * 2 * tt).toFixed(1)}px)`;
-    thr.classList.toggle('clutch', d.clutch);
-    $('thrRead').textContent = d.clutch ? 'CLUTCH' : d.throttle < 0.02 ? 'Idle' : Math.round(d.throttle * 100) + '%';
+    thrKnob.style.transform = `translateY(${(tt - d.throttle * 2 * tt).toFixed(1)}px)`;
+    $('thrRead').textContent = d.throttle < 0.02 ? 'Idle' : Math.round(d.throttle * 100) + '%';
+    startBtn.classList.toggle('off', !d.running);
+    $('startLbl').textContent = d.running ? 'RUN' : d.starter ? 'CRANK' : 'START';
     const key = `${lever.x},${lever.y},${d.gear},${rUnlocked},${grab != null}`;
     if (grab && rLockSince != null && !rUnlocked && performance.now() - rLockSince > R_LOCK_MS) rUnlocked = true;
     if (key !== lastDrawn) { drawGate(); lastDrawn = key; }
-    // No engine model yet: idle plus throttle opening, standing tank.
-    setDial(tacho, 500 + d.throttle * 2100);
-    setDial(speedo, 0);
+    setDial(tacho, d.rpm);
+    setDial(speedo, Math.abs(d.speed) * 2.237);
     setDial(fuel, d.fuel * 4);
   }
   return {update};

@@ -8,6 +8,7 @@ import {createOrientation, updateOrientation} from './orientation.js';
 import {createHandle, drawHandle, curve} from './handle.js';
 import {buildReticle} from './reticle.js';
 import {createDriverControls} from './driver.js';
+import {createEngine, stepDrivetrain, rpmOf} from './drivetrain.js';
 
 const D = Math.PI / 180;
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -25,6 +26,7 @@ const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.get
  * @property {number} gunDeg       elevation, + up
  * @property {number} traverseRate current turret speed, deg/s, + clockwise
  * @property {number} elevateRate  current elevation speed, deg/s, + up
+ * @property {number} speed        ground speed, m/s, + forward
  */
 
 /**
@@ -62,10 +64,10 @@ const ELEVATE = {maxRate:4, accel:20};   // hand-wheel elevation, deg/s
 /** @type {Game} */
 const game = {
   station:'commander',
-  tank:{x:0, z:0, heading:0, turretDeg:0, gunDeg:0, traverseRate:0, elevateRate:0},
+  tank:{x:0, z:0, heading:0, turretDeg:0, gunDeg:0, traverseRate:0, elevateRate:0, speed:0},
   commander:{block:0},
   gunner:{weapon:'main', sight:'periscope'},
-  driver:{gear:'N', throttle:0, clutch:false, leftBrake:0, rightBrake:0, fuel:0.85}
+  driver:{gear:'N', throttle:0, clutch:false, leftBrake:0, rightBrake:0, fuel:0.85, starter:false, running:true, rpm:500, speed:0}
 };
 
 /* ---------- three.js setup ---------- */
@@ -193,15 +195,24 @@ $('stList').addEventListener('click', (e) => {
   popup('stPop', false);
 });
 
+let lastFollow = {x:0, z:0};
+/** Keep the outside camera on the tank as it drives. @param {boolean} reset */
+function followTank(reset) {
+  const t = game.tank;
+  if (!reset) {
+    orbitCam.position.x += t.x - lastFollow.x;
+    orbitCam.position.z += t.z - lastFollow.z;
+  }
+  orbit.target.set(t.x, 1.5, t.z);
+  lastFollow = {x:t.x, z:t.z};
+}
+
 /** @param {StationId} id */
 function setStation(id) {
   game.station = id;
   document.body.dataset.station = id;
   orbit.enabled = id === 'outside';
-  if (id === 'outside') {
-    orbit.target.set(game.tank.x, 1.5, game.tank.z);
-    orbit.update();
-  }
+  if (id === 'outside') followTank(true);
   $('stBtn').textContent = (STATIONS.find((s) => s.id === id)?.label || id) + ' ▾';
 }
 
@@ -258,9 +269,29 @@ const leftLever = createHandle($('dLeft'), 'y', 'pull');
 const rightLever = createHandle($('dRight'), 'y', 'pull');
 const driverCtl = createDriverControls(game.driver, showToast);
 
+const engine = createEngine();
+
+/** Powertrain and hull movement. Runs whatever station you are at. @param {number} dt */
+function updateDrive(dt) {
+  const dv = game.driver, t = game.tank;
+  dv.leftBrake = leftLever.value;
+  dv.rightBrake = rightLever.value;
+  // No steering yet: the two levers together are the brakes.
+  const brake = (dv.leftBrake + dv.rightBrake) / 2;
+  const r = stepDrivetrain(engine, {gear:dv.gear, clutch:dv.clutch, throttle:dv.throttle, brake, starter:dv.starter}, t.speed, dt);
+  t.speed = r.v;
+  t.x += Math.sin(t.heading * D) * t.speed * dt;
+  t.z -= Math.cos(t.heading * D) * t.speed * dt;
+  dv.running = engine.running;
+  dv.rpm = rpmOf(engine);
+  dv.speed = t.speed;
+  dv.fuel = engine.fuel;
+  if (r.event === 'stall') showToast('Engine stalled. Shift to N and hold START.');
+  if (r.event === 'start') showToast('Engine running');
+  if (r.event === 'empty') showToast('Out of fuel');
+}
+
 function updateDriverControls() {
-  game.driver.leftBrake = leftLever.value;
-  game.driver.rightBrake = rightLever.value;
   drawHandle(leftLever, leftLever.value);
   drawHandle(rightLever, rightLever.value);
   driverCtl.update();
@@ -321,7 +352,7 @@ function updateHud() {
   const line = {
     commander:`<b>Block ${c.block + 1} of 6 · ${BLOCK_NAMES[c.block]}</b> · ${tur}`,
     gunner:`<b>${game.gunner.weapon === 'main' ? '75 mm' : 'Coax'}</b> · ${game.gunner.sight === 'periscope' ? 'M4A1 periscope' : 'M70 telescope'} (tap to switch) · ${tur}`,
-    driver:`<b>Gear ${game.driver.gear}</b>${game.driver.clutch ? ' · clutch in' : ''} · M6 periscope`,
+    driver:`<b>Gear ${game.driver.gear}</b>${game.driver.clutch ? ' · clutch in' : ''}${game.driver.running ? '' : ' · <b>engine off</b>'} · ${(Math.abs(game.tank.speed) * 3.6).toFixed(0)} km/h`,
     bowGunner:'',
     outside:''
   };
@@ -360,6 +391,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   updateTurret(dt);
+  updateDrive(dt);
   applyTank(game.tank);
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
@@ -378,6 +410,7 @@ function frame(now) {
     renderView('driver', rects.drv, DRIVER_HFOV, -2);
     updateDriverControls();
   } else {
+    followTank(false);
     orbit.update();
     renderer.render(world.scene, orbitCam);
   }
