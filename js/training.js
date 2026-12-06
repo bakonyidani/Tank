@@ -3,6 +3,7 @@
 // Czech hedgehogs (steel anti-tank obstacles) stand on and around the track: steer round them.
 // Three hills cross the track, each steeper than the last, with a board at the foot giving its grade.
 // Everything stands on the ground height from terrain.js.
+// Trenches come first after the start: some narrow enough to bridge, some too wide (the tank tips in).
 // Builds the Three.js meshes and the matching collision boxes (see collide.js).
 import * as THREE from 'three';
 import {grime, groundDetail} from './textures.js';
@@ -11,11 +12,29 @@ import {createTerrain, heightAt, lengthFor, maxGrade} from './terrain.js';
 
 /** @typedef {import('./collide.js').Obstacle} Obstacle */
 
-/** Where the tank starts: on the track's south end, facing up it (north). */
-export const TRAINING_START = {x:0, z:0, heading:0};
+/** Where the tank starts: on the track's south end, facing up it (north), with the trenches ahead. */
+export const TRAINING_START = {x:0, z:220, heading:0};
 
-/** Track: a straight 10 m wide strip from just behind the start to 620 m north. */
-const TRACK = {width:10, south:15, north:-620, postEvery:20};
+/** Track: a straight 10 m wide strip from just behind the start to 620 m north of the old start. */
+const TRACK = {width:10, south:235, north:-620, postEvery:20};
+
+/**
+ * Trenches across the track: x from x1 to x2, z from the south lip (zs) northwards over `width` metres.
+ * The M4 bridges a gap up to about 2.3 m (90 in); wider, it tips in nose first.
+ * The two too-wide ones cover half the track each, so there is a way round.
+ * @typedef {{x1:number, x2:number, zs:number, width:number, depth:number}} Trench
+ * @type {Trench[]}
+ */
+export const TRENCHES = [
+  {x1:-9, x2:9, zs:181, width:1.2, depth:1.8},
+  {x1:-9, x2:9, zs:141, width:1.8, depth:1.8},
+  {x1:-12, x2:0, zs:102, width:3.2, depth:2.2},
+  {x1:0, x2:9, zs:101, width:2.2, depth:1.8},
+  {x1:0, x2:12, zs:62, width:3.6, depth:2.2},
+  {x1:-9, x2:9, zs:26, width:2, depth:1.8}
+];
+/** Widest gap the tank bridges, m. */
+export const TRENCH_SPAN = 2.3;
 
 /**
  * Hills across the track, by steepest grade: 12 % wants 3rd or lower, 30 % 2nd, 55 % 1st (see gradeTable in drivetrain.js).
@@ -101,7 +120,9 @@ function buildTrack() {
   const tex = groundDetail();
   tex.repeat.set(TRACK.width / 6, len / 6);
   const mat = new THREE.MeshLambertMaterial({color:0x8b7353, map:tex, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2});
-  return new THREE.Mesh(drape(new THREE.PlaneGeometry(TRACK.width, len, 2, Math.ceil(len / 2)), 0, (TRACK.south + TRACK.north) / 2, 0.02), mat);
+  const m = new THREE.Mesh(drape(new THREE.PlaneGeometry(TRACK.width, len, 2, Math.ceil(len / 2)), 0, (TRACK.south + TRACK.north) / 2, 0.02), mat);
+  m.renderOrder = -3; // after the field and hills, before the trench openings
+  return m;
 }
 
 /** The hills: grass sheets over the flat field, 2 m mesh along the track, 4 m across. */
@@ -112,8 +133,37 @@ function buildHills() {
     const tex = groundDetail();
     tex.repeat.set(w / 6, h.length / 6);
     const mat = new THREE.MeshLambertMaterial({color:0x74814b, map:tex}) // about the field's own shade;
-    g.add(new THREE.Mesh(drape(new THREE.PlaneGeometry(w, h.length, Math.ceil(w / 4), Math.ceil(h.length / 2)), 0, h.z, 0), mat));
+    const m = new THREE.Mesh(drape(new THREE.PlaneGeometry(w, h.length, Math.ceil(w / 4), Math.ceil(h.length / 2)), 0, h.z, 0), mat);
+    m.renderOrder = -4; // ground layer: drawn before the trench openings
+    g.add(m);
   }
+  return g;
+}
+
+/**
+ * A trench is drawn as a real hole although the field under it is a solid plane: the opening is marked in
+ * the stencil buffer (drawn after the ground, so anything in front still hides it), then the inside of
+ * the trench box is drawn only there, ignoring the ground's depth. Each trench has its own stencil value
+ * so one trench's walls never show through another's opening. Needs a renderer made with stencil: true.
+ * @param {Trench} t @param {number} ref 1..255
+ */
+function buildTrench(t, ref) {
+  const g = new THREE.Group();
+  const w = t.x2 - t.x1, cx = (t.x1 + t.x2) / 2, cz = t.zs - t.width / 2;
+  const opening = new THREE.Mesh(new THREE.PlaneGeometry(w, t.width).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
+    colorWrite:false, depthWrite:false, stencilWrite:true, stencilRef:ref,
+    stencilFunc:THREE.AlwaysStencilFunc, stencilZPass:THREE.ReplaceStencilOp
+  }));
+  opening.position.set(cx, 0.04, cz);
+  opening.renderOrder = -2;
+  const inside = new THREE.Mesh(new THREE.BoxGeometry(w, t.depth, t.width), new THREE.MeshLambertMaterial({
+    color:0x5a4632, map:MAT.wall.map, side:THREE.BackSide, depthFunc:THREE.AlwaysDepth,
+    stencilWrite:true, stencilRef:ref, stencilFunc:THREE.EqualStencilFunc,
+    stencilFail:THREE.KeepStencilOp, stencilZFail:THREE.KeepStencilOp, stencilZPass:THREE.KeepStencilOp
+  }));
+  inside.position.set(cx, -t.depth / 2, cz);
+  inside.renderOrder = -1;
+  g.add(opening, inside);
   return g;
 }
 
@@ -182,6 +232,7 @@ export function buildTrainingCourse() {
   /** @type {Map<Obstacle, THREE.Object3D>} */
   const meshes = new Map();
   group.add(buildTrack(), buildHills());
+  TRENCHES.forEach((t, i) => group.add(buildTrench(t, i + 1)));
   for (const h of HILLS) {
     const b = gradeBoard(maxGrade(h));
     b.position.set(TRACK.width / 2 + 2, 0, h.z + h.length / 2 + 4);
