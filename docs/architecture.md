@@ -15,7 +15,7 @@ Plain ES modules loaded straight by the browser. No build, no TypeScript (JSDoc 
 |---|---|---|
 | `js/main.js` | Game state object, layout of the sights per station, station switching, fullscreen, keyboard, turret drives, driving (steering), guns wiring, HUD text, the frame loop and rendering | both |
 | `js/ballistics.js` | G1 point-mass flight, drag tables, range-table helpers, round definitions (75 mm AP/HE, .30 ball/tracer) | neither (pure) |
-| `js/shots.js` | Shots in flight: steps them at 1/200 s, hit tests against range targets (sphere pre-check, then box in the target's frame), tracer heads and streaks | Three.js |
+| `js/shots.js` | Shots in flight, all in one preallocated Float64Array used as a sliding-window ring (no garbage per round or step): steps them at 1/200 s, hit tests against range targets (sphere pre-check, then box in the target's frame), tracer heads and streaks | Three.js |
 | `js/loader.js` | Ammunition stowage, 75 mm loading with the safety, AUTO, coax and bow belt changes | pure |
 | `js/mg.js` | M1919 rate of fire, tracer mix, spread | pure |
 | `js/drivetrain.js` | Ford GAA torque curve, clutch bite and slip, gearbox, stall/start, fuel | pure |
@@ -30,8 +30,8 @@ Plain ES modules loaded straight by the browser. No build, no TypeScript (JSDoc 
 | `js/world.js` | Test field: ground, haze, props, firing range targets, map data, contact-shadow blobs | Three.js |
 | `js/textures.js` | Procedural canvas textures (ground grain, grime, rust, canvas, charred, shadow blob) | Three.js |
 | `js/fx.js` | Muzzle flashes, HE/AP bursts, craters, dust puffs, burning wrecks | Three.js |
-| `js/collide.js` | Ground-plane collisions: tank footprint vs oriented boxes; obstacle kinds none / crush / solid | neither (pure) |
-| `js/training.js` | Driver training course: dirt track, marker posts (crushable), buildings (solid) and their collision boxes | Three.js |
+| `js/collide.js` | Ground-plane collisions: tank footprint vs oriented boxes; obstacle kinds none / crush / solid / trap | neither (pure) |
+| `js/training.js` | Driver training course: dirt track, marker posts (crushable), buildings (solid), Czech hedgehogs (trap) and their collision boxes | Three.js |
 | `js/sherman.js` | Low-poly M4A3 (75) model, rigged turret/gun/bow MG, named mounts for every crew sight and muzzle | Three.js |
 
 ## Frame order (main.js `frame`)

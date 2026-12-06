@@ -43,6 +43,7 @@ const setText = (/** @type {string} */ id, /** @type {string} */ v) => { const e
  * @property {number} traverseRate current turret speed, deg/s, + clockwise
  * @property {number} elevateRate  current elevation speed, deg/s, + up
  * @property {number} speed        ground speed, m/s, + forward
+ * @property {boolean} trackBroken  thrown a track on a tank trap: cannot move until the scenario restarts
  */
 
 /**
@@ -82,7 +83,7 @@ const ELEVATE = {maxRate:4, accel:20};   // hand-wheel elevation, deg/s
 /** @type {Game} */
 const game = {
   station:'commander',
-  tank:{x:0, z:0, heading:0, yawRate:0, turretDeg:0, gunDeg:0, traverseRate:0, elevateRate:0, speed:0},
+  tank:{x:0, z:0, heading:0, yawRate:0, turretDeg:0, gunDeg:0, traverseRate:0, elevateRate:0, speed:0, trackBroken:false},
   commander:{block:0},
   gunner:{weapon:'main', sight:'periscope'},
   driver:{gear:'N', throttle:0, clutch:false, leftBrake:0, rightBrake:0, fuel:0.85, starter:false, running:false, rpm:0, speed:0, odo:0},
@@ -288,7 +289,7 @@ function startScenario(id) {
   if (!training) world.targets.push(...rangeTargets);
   resetCourse(course);
   const start = training ? TRAINING_START : {x:0, z:0, heading:0};
-  Object.assign(game.tank, start, {yawRate:0, speed:0, turretDeg:0, gunDeg:0, traverseRate:0, elevateRate:0});
+  Object.assign(game.tank, start, {trackBroken:false, yawRate:0, speed:0, turretDeg:0, gunDeg:0, traverseRate:0, elevateRate:0});
   Object.assign(engine, createEngine(), {fuel:engine.fuel});
   Object.assign(game.driver, {gear:'N', throttle:0, clutch:false, starter:false, running:false, rpm:0, speed:0});
   Object.assign(hull, createHullMotion());
@@ -446,10 +447,10 @@ function onImpact(hit) {
 }
 const shots = createShots(world.scene, world.targets, onImpact);
 const rangeTargets = [...world.targets];
-// Testing hook: with ?dev in the address, the console can reach the game state.
-if (new URLSearchParams(location.search).has('dev')) Object.assign(window, {dev:{game, engine:() => engine, hull, startScenario}});
 
 const muzzlePos = new THREE.Vector3(), muzzleDir = new THREE.Vector3(), muzzleQuat = new THREE.Quaternion();
+/** The last muzzle position as an array, reused for the flash effects (no garbage per round). */
+const muzzleAt = [0, 0, 0];
 /**
  * Send a round out of a muzzle, with an optional small spread (radians, right and up).
  * @param {import('./ballistics.js').Round} round @param {string} mountName @param {number} [sx] @param {number} [sy]
@@ -459,9 +460,10 @@ function launch(round, mountName, sx = 0, sy = 0) {
   m.getWorldPosition(muzzlePos);
   m.getWorldQuaternion(muzzleQuat);
   muzzleDir.set(sx, sy, -1).normalize().applyQuaternion(muzzleQuat);
-  const t = game.tank;
-  const tv = [Math.sin(t.heading * D) * t.speed, 0, -Math.cos(t.heading * D) * t.speed];
-  shots.fire(round, muzzlePos.toArray(), [0, 1, 2].map((i) => muzzleDir.getComponent(i) * round.v0 + tv[i]));
+  muzzlePos.toArray(muzzleAt);
+  const t = game.tank, v = round.v0;
+  shots.fire(round, muzzlePos.x, muzzlePos.y, muzzlePos.z,
+    muzzleDir.x * v + Math.sin(t.heading * D) * t.speed, muzzleDir.y * v, muzzleDir.z * v - Math.cos(t.heading * D) * t.speed);
 }
 
 /* Loader and main gun. Starts unloaded with the safety off, half AP and half HE. */
@@ -471,7 +473,7 @@ function fireMainGun() {
   const r = fireBreech(loader);
   if (!r) { showToast('Not loaded'); return; }
   launch(ROUNDS[r], 'gunMuzzle');
-  fx.muzzleFlash(muzzlePos.toArray());
+  fx.muzzleFlash(muzzleAt);
   recoil(hull, game.tank.turretDeg);
 }
 
@@ -482,22 +484,24 @@ let coaxTrigger = false;
 const coaxShoot = (/** @type {boolean} */ tracer, /** @type {number} */ sx, /** @type {number} */ sy) => {
   loader.coax--;
   launch(tracer ? MG_ROUNDS.tracer : MG_ROUNDS.ball, 'coaxMuzzle', sx, sy);
-  fx.mgFlash(muzzlePos.toArray());
+  fx.mgFlash(muzzleAt);
 };
 const bowShoot = (/** @type {boolean} */ tracer, /** @type {number} */ sx, /** @type {number} */ sy) => {
   loader.bow--;
   launch(tracer ? MG_ROUNDS.tracer : MG_ROUNDS.ball, 'bowMgMuzzle', sx, sy);
-  fx.mgFlash(muzzlePos.toArray());
+  fx.mgFlash(muzzleAt);
   game.bowGunner.flash = 0.05; // the glow under the periscope
 };
+const coaxAmmo = () => loader.coax > 0 && loader.coaxReload === 0;
+const bowAmmo = () => loader.bow > 0 && loader.bowReload === 0;
 /** @param {number} dt */
 function updateGuns(dt) {
   const done = stepLoader(loader, dt);
   if (done.bow && game.station === 'bowGunner') showToast('Belt in');
   game.bowGunner.reloading = loader.bowReload > 0;
   game.bowGunner.flash = Math.max(0, game.bowGunner.flash - dt);
-  stepMg(coax, coaxTrigger && game.gunner.weapon === 'coax', dt, () => loader.coax > 0 && loader.coaxReload === 0, coaxShoot);
-  stepMg(bowMg, game.bowGunner.firing && !game.bowGunner.reloading, dt, () => loader.bow > 0 && loader.bowReload === 0, bowShoot);
+  stepMg(coax, coaxTrigger && game.gunner.weapon === 'coax', dt, coaxAmmo, coaxShoot);
+  stepMg(bowMg, game.bowGunner.firing && !game.bowGunner.reloading, dt, bowAmmo, bowShoot);
 }
 
 const fireBtn = $('gFire');
@@ -567,8 +571,10 @@ function updateDrive(dt) {
   const steer = dv.rightBrake - dv.leftBrake; // + turns right
   const brake = both + STEER.scrub * Math.abs(steer);
   const r = stepDrivetrain(engine, {gear:dv.gear, clutch:dv.clutch, throttle:dv.throttle, brake, starter:dv.starter}, t.speed, dt);
-  const accel = (r.v - t.speed) / Math.max(dt, 1e-3);
-  t.speed = r.v;
+  // A broken track: the hull cannot roll, whatever the engine does (in gear it labours and stalls).
+  const v = t.trackBroken ? 0 : r.v;
+  const accel = (v - t.speed) / Math.max(dt, 1e-3);
+  t.speed = v;
   stepHull(hull, t.speed, accel, t.turretDeg, dt);
   // No neutral steer: with the tank stopped the levers only brake. In reverse the nose swings the other way.
   const yawTarget = steer * t.speed / STEER.minRadius / D;
@@ -602,6 +608,16 @@ function collide(before) {
     o.hit = true;
     const m = course.meshes.get(o);
     if (m) flatten(m, t.heading, t.speed);
+  }
+  if (hit.trap && !hit.solid && Math.abs(t.speed) > 0.05) {
+    const v = t.speed;
+    Object.assign(t, before);
+    t.speed = 0;
+    t.yawRate = 0;
+    t.trackBroken = true;
+    hull.pitchV -= Math.sign(v) * Math.min(40, 7 * Math.abs(v));
+    showToast(`Ran onto a ${hit.trap.name}: track broken, the tank cannot move. Menu, Driver training to start again.`, 8000);
+    return;
   }
   if (!hit.solid) return;
   const v = t.speed;
@@ -769,6 +785,9 @@ function frame(now) {
   updateHud();
   requestAnimationFrame(frame);
 }
+
+// Testing hook: with ?dev in the address, the console can reach the game state.
+if (new URLSearchParams(location.search).has('dev')) Object.assign(window, {dev:{game, engine:() => engine, hull, loader, startScenario}});
 
 layout();
 renderWeapon();

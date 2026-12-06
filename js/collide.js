@@ -3,13 +3,14 @@
 //   'none'  : looks only, the tank passes through (bushes, if we ever get them)
 //   'crush' : the tank rolls over it and flattens it (marker posts, railings, later soldiers)
 //   'solid' : the tank cannot go through; hitting it stops the tank dead (buildings)
+//   'trap'  : stops the tank and wrecks a track, so it cannot move again (Czech hedgehogs)
 // Pure: no DOM, no Three.js.
 
 /** M4A3 (75) hull footprint, metres: 232.5 in long, 103 in wide (no gun, no sandshields). */
 export const TANK_SIZE = {length:5.91, width:2.62};
 
 /**
- * @typedef {'none'|'crush'|'solid'} ObstacleKind
+ * @typedef {'none'|'crush'|'solid'|'trap'} ObstacleKind
  * @typedef {Object} Box2  rectangle on the ground
  * @property {number} x        centre, m (east)
  * @property {number} z        centre, m (south; north is -z)
@@ -51,21 +52,22 @@ export function overlap(a, b) {
 /**
  * Everything the tank's footprint touches.
  * @param {{x:number, z:number, heading:number}} t @param {Obstacle[]} obstacles
- * @returns {{solid:Obstacle|null, crushed:Obstacle[]}}  crushed: 'crush' obstacles touched for the first time
+ * @returns {{solid:Obstacle|null, trap:Obstacle|null, crushed:Obstacle[]}}  crushed: 'crush' obstacles touched for the first time
  */
 export function touching(t, obstacles) {
   const box = tankBox(t);
   /** @type {Obstacle|null} */
-  let solid = null;
+  let solid = null, trap = null;
   /** @type {Obstacle[]} */
   const crushed = [];
   for (const o of obstacles) {
     if (o.kind === 'none' || (o.kind === 'crush' && o.hit)) continue;
     if (!overlap(box, o)) continue;
     if (o.kind === 'solid') solid = solid || o;
+    else if (o.kind === 'trap') trap = trap || o;
     else crushed.push(o);
   }
-  return {solid, crushed};
+  return {solid, trap, crushed};
 }
 
 /** Below this closing speed a solid hit is a bump, above it a crash. m/s (about 2 mph). */

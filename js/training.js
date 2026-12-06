@@ -1,5 +1,6 @@
 // Driver training course, first cut: a straight dirt track running north from the start, marked with
 // posts both sides, a few buildings beside it and a barn across the far end to stop at (or crash into).
+// Czech hedgehogs (steel anti-tank obstacles) stand on and around the track: steer round them.
 // Builds the Three.js meshes and the matching collision boxes (see collide.js).
 import * as THREE from 'three';
 import {grime, groundDetail} from './textures.js';
@@ -25,6 +26,22 @@ const BUILDINGS = [
   {x:0, z:-445, w:10, l:26, h:7, heading:90, name:'barn'}
 ];
 
+/**
+ * Czech hedgehogs: three steel girders crossed at the middle, about 1.5 m tall and 2 m across.
+ * On the track they alternate sides so there is always a lane round them; a few more lie off the track.
+ * x, z in metres, turn in degrees.
+ * @type {{x:number, z:number, turn:number}[]}
+ */
+const HEDGEHOGS = [
+  {x:-2.5, z:-45, turn:10}, {x:2.5, z:-80, turn:40}, {x:-1.5, z:-115, turn:75},
+  {x:3, z:-150, turn:20}, {x:-3, z:-185, turn:55}, {x:0.5, z:-220, turn:5},
+  {x:-2.5, z:-260, turn:35}, {x:2, z:-295, turn:65}, {x:-1, z:-335, turn:15},
+  {x:2.5, z:-370, turn:50},
+  {x:-11, z:-30, turn:25}, {x:12, z:-60, turn:70}, {x:-9, z:-200, turn:45}, {x:10, z:-240, turn:5}, {x:-10, z:-390, turn:30}
+];
+/** Girder length (m): standing on three ends, the hedgehog is L/√3 tall. */
+const HOG_BEAM = 2.6;
+
 const D = Math.PI / 180;
 const GRIME = grime(31);
 const MAT = {
@@ -32,8 +49,26 @@ const MAT = {
   barn:new THREE.MeshLambertMaterial({color:0x7c5a3e, map:GRIME}),
   roof:new THREE.MeshLambertMaterial({color:0x7a3e2e, map:GRIME}),
   post:new THREE.MeshLambertMaterial({color:0xf0f0ea}),
-  postTop:new THREE.MeshLambertMaterial({color:0xd8392b})
+  postTop:new THREE.MeshLambertMaterial({color:0xd8392b}),
+  steel:new THREE.MeshLambertMaterial({color:0x4a3f36, map:GRIME})
 };
+
+/** One girder per axis, then the whole thing turned so the cube diagonal points up: it stands on three ends. */
+const HOG_GEO = [
+  new THREE.BoxGeometry(HOG_BEAM, 0.12, 0.12), new THREE.BoxGeometry(0.12, HOG_BEAM, 0.12), new THREE.BoxGeometry(0.12, 0.12, HOG_BEAM)
+];
+const HOG_TILT = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 1, 1).normalize(), new THREE.Vector3(0, 1, 0));
+/** @param {number} turn degrees */
+function buildHedgehog(turn) {
+  const g = new THREE.Group();
+  const core = new THREE.Group();
+  for (const geo of HOG_GEO) core.add(new THREE.Mesh(geo, MAT.steel));
+  core.quaternion.copy(HOG_TILT);
+  core.position.y = HOG_BEAM / 2 / Math.sqrt(3);
+  g.add(core, shadowBlob(2.4, 2.4));
+  g.rotation.y = -turn * D;
+  return g;
+}
 
 /** Dirt track: same grain as the field, worn brown, drawn just above the ground. */
 function buildTrack() {
@@ -97,6 +132,13 @@ export function buildTrainingCourse() {
       obstacles.push(o);
       meshes.set(o, p);
     }
+  }
+  for (const h of HEDGEHOGS) {
+    const m = buildHedgehog(h.turn);
+    m.position.set(h.x, 0, h.z);
+    group.add(m);
+    // The girder ends spread about 1.06 m from the centre; the box covers the steel the tracks would meet.
+    obstacles.push({kind:'trap', name:'tank trap', x:h.x, z:h.z, hw:0.9, hl:0.9, heading:h.turn});
   }
   for (const b of BUILDINGS) {
     group.add(buildBuilding(b));

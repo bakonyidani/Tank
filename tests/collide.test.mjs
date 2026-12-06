@@ -31,3 +31,11 @@ test('posts are crushed once, "none" is ignored', () => {
   post.hit = true;
   assert.deepEqual(touching({x:0, z:0, heading:0}, [post]).crushed, []);
 });
+
+test('a tank trap is reported apart from solids', () => {
+  const hog = {kind:'trap', name:'tank trap', x:0, z:-5, hw:0.9, hl:0.9, heading:30};
+  const r = touching({x:0, z:-2, heading:0}, [hog]);
+  assert.equal(r.trap, hog);
+  assert.equal(r.solid, null);
+  assert.equal(touching({x:4, z:-2, heading:0}, [hog]).trap, null);
+});
