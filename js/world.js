@@ -3,6 +3,7 @@
 // The northern half (in front of the tank's start) is a firing range: at each marked range a tank hulk
 // (hard target) and a truck (soft target), with a range board.
 import * as THREE from 'three';
+import {fbm, groundDetail, grime, rust, canvasCloth, charred, blob} from './textures.js';
 
 const D = Math.PI / 180;
 
@@ -19,14 +20,69 @@ export function rng(seed) {
 /** @typedef {'house'|'tree'|'silo'|'tower'|'tank'|'rock'} PropKind */
 /** @typedef {{kind:PropKind, bearing:number, dist:number, size:number}} Prop */
 
-/** @param {number} c */
-const lambert = (c) => new THREE.MeshLambertMaterial({color:c});
+const GRIME = grime(21), GRIME_SOFT = grime(23, false);
+/** @param {number} c @param {THREE.Texture|null} [map] */
+const lambert = (c, map = null) => new THREE.MeshLambertMaterial({color:c, map});
 const M = {
-  ground:lambert(0x707a4c), wall:lambert(0x9a8f7c), roof:lambert(0x7a3e2e), leaf:lambert(0x3e5a33), trunk:lambert(0x4a3a2a),
-  silo:lambert(0xa3a9ac), tower:lambert(0x7d8074), tank:lambert(0x575c37), rock:lambert(0x77726a),
-  red:lambert(0xd8392b), white:lambert(0xf0f0ea), hill:lambert(0x66704c),
-  truck:lambert(0x5a5e3a), canvas:lambert(0x8a8460), tyre:lambert(0x1e1e1a), charred:lambert(0x221f1b)
+  wall:lambert(0x9a8f7c, GRIME), roof:lambert(0x7a3e2e, GRIME), leaf:lambert(0x3e5a33, GRIME_SOFT), trunk:lambert(0x4a3a2a, GRIME_SOFT),
+  silo:lambert(0xa3a9ac, GRIME), tower:lambert(0x7d8074, GRIME), tank:lambert(0xffffff, rust()), rock:lambert(0x77726a, GRIME_SOFT),
+  red:lambert(0xd8392b), white:lambert(0xf0f0ea), hill:lambert(0x6a7a76),
+  truck:lambert(0x5e633c, GRIME), canvas:lambert(0x8f8862, canvasCloth()), tyre:lambert(0x1e1e1a), charred:lambert(0xffffff, charred())
 };
+
+/** Fake contact shadows: one soft dark blob per object, laid flat on the ground. */
+const BLOB = new THREE.MeshBasicMaterial({map:blob(), transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-4});
+const BLOB_GEO = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+/** @param {number} w across @param {number} l along (local z) @returns {THREE.Mesh} */
+export function shadowBlob(w, l) {
+  const m = new THREE.Mesh(BLOB_GEO, BLOB);
+  m.scale.set(w, 1, l);
+  m.position.y = 0.02;
+  m.renderOrder = -1;
+  return m;
+}
+/** @type {Record<string, (s:number) => [number, number]>} blob size per prop kind */
+const BLOB_SIZE = {house:(s) => [13 * s, 13 * s], tree:(s) => [5.5 * s, 5.5 * s], silo:(s) => [8.5 * s, 8.5 * s],
+  tower:(s) => [6 * s, 6 * s], tank:() => [5, 9], rock:(s) => [7.5 * s, 5 * s]};
+
+/**
+ * The ground: a big plane with vertex colours for the large-scale look (fields, damp and dry patches,
+ * all fading with distance under the haze), times a fine grain texture that repeats every 6 m.
+ * @returns {THREE.Mesh}
+ */
+function buildGround() {
+  const SIZE = 12000, SEG = 300;
+  const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG).rotateX(-Math.PI / 2);
+  const big = fbm(6, 4, 5), patch = fbm(24, 3, 6), field = rng(9);
+  // Fields: a patchwork of 250 m cells on a slightly turned grid, each with its own tint.
+  const FIELD = 250, rot = 17 * D, tints = new Map();
+  /** @param {number} i @param {number} j */
+  const tint = (i, j) => {
+    const k = i * 1000 + j;
+    if (!tints.has(k)) {
+      const r = field();
+      tints.set(k, r < 0.4 ? [1, 1, 1] : r < 0.62 ? [1.28, 1.16, 0.72] : r < 0.82 ? [0.76, 0.9, 0.78] : [1.45, 1.16, 0.7]);
+    }
+    return tints.get(k);
+  };
+  const pos = geo.getAttribute('position'), col = [];
+  const base = new THREE.Color(0x93a062).convertSRGBToLinear();
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    const u = x / SIZE + 0.5, v = z / SIZE + 0.5;
+    const fx = Math.cos(rot) * x - Math.sin(rot) * z, fz = Math.sin(rot) * x + Math.cos(rot) * z;
+    const t = tint(Math.floor(fx / FIELD), Math.floor(fz / FIELD));
+    const b = 0.75 + 0.5 * big(u, v);
+    const p = patch(u, v);
+    const damp = p < 0.36 ? 0.8 : 1;   // darker, damp hollows
+    const dry = p > 0.68 ? 1.12 : 1;   // pale, dry spots
+    col.push(base.r * b * damp * dry * t[0], base.g * b * damp * dry * t[1], base.b * b * damp * (dry > 1 ? 1.2 : 1) * t[2]);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const detail = groundDetail();
+  detail.repeat.set(SIZE / 6, SIZE / 6);
+  return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({map:detail, vertexColors:true}));
+}
 
 /**
  * @param {THREE.Group} g @param {THREE.BufferGeometry} geo @param {THREE.Material} mat
@@ -154,6 +210,9 @@ function buildTarget(t, out) {
   truck.position.set(-14, 0, 0);
   truck.rotation.y = side ? -Math.PI / 2 : 0;
   g.add(truck);
+  // Contact shadows sit on the station, not inside the targets, so they stay out of the hit boxes.
+  const hs = shadowBlob(5, 9); hs.rotation.y = hulk.rotation.y; g.add(hs);
+  const ts = shadowBlob(3.6, 8.5); ts.position.x = -14; ts.rotation.y = truck.rotation.y; g.add(ts);
   // Face the whole station back toward the start.
   g.position.set(Math.sin(t.bearing * D) * t.dist, 0, -Math.cos(t.bearing * D) * t.dist);
   g.rotation.y = -t.bearing * D;
@@ -210,22 +269,16 @@ export function createWorld() {
   const scene = new THREE.Scene();
   const HAZE = 0xb4c2c0;
   scene.background = new THREE.Color(HAZE);
-  scene.fog = new THREE.Fog(HAZE, 250, 4200);
+  // Exponential haze: light near, thickening with distance (about 13 % at 1 km, 45 % at 2 km, 90 % at 4 km).
+  scene.fog = new THREE.FogExp2(HAZE, 0.00038);
 
   scene.add(new THREE.HemisphereLight(0xe4edff, 0x4d4a30, 1.3));
   const sun = new THREE.DirectionalLight(0xfff4e0, 1.8);
   sun.position.set(400, 600, 250);
   scene.add(sun);
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000), M.ground);
-  ground.rotation.x = -Math.PI / 2;
+  const ground = buildGround();
   scene.add(ground);
-  const grid = new THREE.GridHelper(6000, 150, 0x3e4528, 0x3e4528);
-  grid.position.y = 0.02;
-  const gm = /** @type {THREE.LineBasicMaterial} */ (grid.material);
-  gm.transparent = true;
-  gm.opacity = 0.35;
-  scene.add(grid);
 
   const props = new THREE.Group();
   /** @type {MapFeature[]} */
@@ -233,6 +286,8 @@ export function createWorld() {
   for (const p of makeProps()) {
     if (p.bearing <= 100 || p.bearing >= 260) continue; // keep the range clear
     const g = buildProp(p);
+    const [bw, bl] = BLOB_SIZE[p.kind](p.size);
+    g.add(shadowBlob(bw, bl));
     props.add(g);
     features.push({kind:p.kind, x:g.position.x, z:g.position.z, size:p.size, rot:g.rotation.y});
   }

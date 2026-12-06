@@ -184,6 +184,9 @@ body[data-map] .compass{display:none!important}
 #speedo{position:relative}
 .odo{position:absolute;left:50%;top:64%;transform:translateX(-50%);padding:0 3px;background:#050604;border:1px solid #3a3e2c;color:#e6ebd2;font:600 10px/13px "Saira Condensed",monospace;letter-spacing:.08em;pointer-events:none}
 
+/* FPS counter: a small tag left of the help button, over nothing you touch. */
+#fps{position:fixed;right:calc(max(10px,env(safe-area-inset-right)) + 44px);top:calc(max(8px,env(safe-area-inset-top)) + 9px);z-index:6;pointer-events:none;padding:2px 5px;border-radius:4px;background:rgba(0,0,0,.45);color:#cfe6a0;font:600 11px/1.2 "Saira Condensed",monospace}
+
 #rotate{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,9,5,.92);padding:24px;text-align:center}
 #rotate[hidden]{display:none}
 #rotate h2{margin:0 0 6px;font-size:30px;line-height:1.05}
@@ -200,6 +203,7 @@ body[data-map] .compass{display:none!important}
 <button id="next" class="side cmdr" aria-label="Vision block to the right">&rsaquo;</button>
 <div id="orient" role="button" tabindex="0" aria-haspopup="dialog" aria-label="Crew station: tap to switch"></div>
 <button id="helpBtn" aria-label="Help">?</button>
+<div id="fps" aria-hidden="true"></div>
 <div id="mapWrap" class="cmdr" hidden><canvas id="map" aria-label="Map of the test field"></canvas>
   <div id="mapTools"><button id="mapPencil" aria-pressed="false">Pencil</button><button id="mapClear">Clear</button><button id="mapCentre">Centre</button></div>
 </div>

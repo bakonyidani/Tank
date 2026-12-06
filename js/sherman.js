@@ -2,6 +2,7 @@
 // Units are metres. The tank faces -Z, right is +X, up is +Y, and the origin is on the ground under the hull centre.
 // Plain functions and plain objects only: buildSherman() returns a rig object with the movable parts and the crew view mounts.
 import * as THREE from 'three';
+import {grime} from './textures.js';
 
 /** @typedef {[number, number]} P2 side-profile point: [forward metres, height metres] */
 
@@ -20,11 +21,13 @@ const COLORS = {
   glass:0x23343b, grille:0x2a2d22, light:0xd9d4b8
 };
 
-/** @param {number} c */
-const mat = (c) => new THREE.MeshLambertMaterial({color:c, flatShading:true});
+// Grime textures, shared: rolled plate gets dirt along every face's edges, cast parts (nose, turret, gun) do not.
+const PLATE = grime(3, true), CAST = grime(5, false);
+/** @param {number} c @param {THREE.Texture|null} [map] */
+const mat = (c, map = PLATE) => new THREE.MeshLambertMaterial({color:c, flatShading:true, map});
 const M = {
-  olive:mat(COLORS.olive), oliveSmooth:new THREE.MeshLambertMaterial({color:COLORS.olive}), oliveDark:mat(COLORS.oliveDark), track:mat(COLORS.track), rubber:mat(COLORS.rubber),
-  steel:mat(COLORS.steel), glass:mat(COLORS.glass), grille:mat(COLORS.grille), light:mat(COLORS.light)
+  olive:mat(COLORS.olive), turret:mat(COLORS.olive, CAST), oliveSmooth:new THREE.MeshLambertMaterial({color:COLORS.olive, map:CAST}), oliveDark:mat(COLORS.oliveDark), track:mat(COLORS.track), rubber:mat(COLORS.rubber),
+  steel:mat(COLORS.steel), glass:mat(COLORS.glass, null), grille:mat(COLORS.grille), light:mat(COLORS.light, null)
 };
 
 /** Marker colour per crew station. */
@@ -39,6 +42,11 @@ function profileSlab(pts, width, m, hole) {
   if (hole) shape.holes.push(new THREE.Path(hole.map(([f, y]) => new THREE.Vector2(f, y))));
   const geo = new THREE.ExtrudeGeometry(shape, {depth:width, bevelEnabled:false});
   geo.translate(0, 0, -width / 2);
+  // The extruder's UVs are in metres; squeeze them into 0..1 so the grime texture covers the slab once.
+  const uv = /** @type {THREE.BufferAttribute} */ (geo.getAttribute('uv'));
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < uv.count * 2; i++) { lo = Math.min(lo, uv.array[i]); hi = Math.max(hi, uv.array[i]); }
+  for (let i = 0; i < uv.count * 2; i++) uv.array[i] = (uv.array[i] - lo) / (hi - lo || 1);
   geo.rotateY(Math.PI / 2); // profile forward (+x) -> -Z, extrusion depth -> X
   return new THREE.Mesh(geo, m);
 }
@@ -240,8 +248,13 @@ function turretShell() {
     idx.push(last + i, topCentre, last + (i + 1) % SEG);
     idx.push(i, (i + 1) % SEG, bottomCentre);
   }
+  // UVs for the grime texture: u runs round the shell (mirrored, so there is no seam), v up the wall.
+  /** @type {number[]} */
+  const uv = [];
+  for (let i = 0; i < pos.length; i += 3) uv.push(Math.abs(Math.atan2(pos[i], -pos[i + 2])) / Math.PI * 1.5, pos[i + 1] / TOP * 0.5);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
@@ -323,7 +336,7 @@ export function buildSherman() {
   const turret = new THREE.Group();
   turret.position.set(0, 1.82, 0.05);
   hull.add(turret);
-  add(turret, turretShell(), M.olive, 0, 0, 0);
+  add(turret, turretShell(), M.turret, 0, 0, 0);
   add(turret, new THREE.CylinderGeometry(0.86, 0.86, 0.04, 28), M.oliveDark, 0, 0.0, 0.02);     // turret ring, seen under the recess
   // Bustle: overhangs the engine deck at the rear, lower than the roof, with a chamfered top edge.
   {

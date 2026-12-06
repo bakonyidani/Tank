@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {buildSherman} from './sherman.js';
-import {createWorld, wreck} from './world.js';
+import {createWorld, wreck, shadowBlob} from './world.js';
 import {createOrientation, updateOrientation} from './orientation.js';
 import {createHandle, drawHandle, curve} from './handle.js';
 import {buildReticle} from './reticle.js';
@@ -91,6 +91,9 @@ renderer.autoClear = false;
 const world = createWorld();
 const rig = buildSherman();
 world.scene.add(rig.root);
+// Own tank's contact shadow: follows position and heading on the ground, not the hull's rocking.
+const ownShadow = shadowBlob(3.6, 7.2);
+world.scene.add(ownShadow);
 
 const eye = new THREE.PerspectiveCamera(30, 3, 0.03, 6000);
 const orbitCam = new THREE.PerspectiveCamera(45, 1, 0.1, 6000);
@@ -114,6 +117,8 @@ function applyTank(t) {
   rig.gun.rotation.x = gunInTurret() * D;
   rig.bowMg.rotation.set(game.bowGunner.elev * D, -game.bowGunner.trav * D, 0, 'YXZ');
   rig.root.updateMatrixWorld(true);
+  ownShadow.position.set(t.x, 0.02, t.z);
+  ownShadow.rotation.y = -t.heading * D;
 }
 
 /* ---------- layout ---------- */
@@ -625,10 +630,22 @@ function renderView(mountName, r, hfov, pitch) {
   renderer.setScissorTest(false);
 }
 
+/* ---------- fps overlay (for testing) ---------- */
+const fpsEl = $('fps');
+const fpsStat = {frames:0, time:0, worst:0};
+/** Frames per second and the slowest frame, over half-second windows. @param {number} ms */
+function countFps(ms) {
+  fpsStat.frames++; fpsStat.time += ms; fpsStat.worst = Math.max(fpsStat.worst, ms);
+  if (fpsStat.time < 500) return;
+  fpsEl.textContent = `${(fpsStat.frames * 1000 / fpsStat.time).toFixed(0)} fps · max ${fpsStat.worst.toFixed(0)} ms`;
+  fpsStat.frames = 0; fpsStat.time = 0; fpsStat.worst = 0;
+}
+
 let last = performance.now();
 /** @param {number} now */
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
+  countFps(now - last);
   last = now;
   updateTurret(dt);
   updateDrive(dt);
