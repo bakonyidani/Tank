@@ -21,6 +21,8 @@ const P = {
   trackDrag:600,        // N per m/s, internal track and suspension losses
   airDrag:5,            // N per (m/s)²
   brakeG:0.6,           // full braking with both levers, in g
+  grip:0.65,            // tracks' grip on firm ground: the most pull (or engine braking) the tracks can pass, in g.
+                        // With rolling resistance this caps climbing at about 60 % (31°), the M4's rated grade.
   starterTorque:260,    // N·m
   starterCatchRpm:200,
   fuelLitres:636,       // 168 US gal
@@ -69,6 +71,8 @@ export function createEngine() {
  * @property {number} throttle  0..1
  * @property {number} brake     0..1
  * @property {boolean} starter  starter button held
+ * @property {number} [grade]   sine of the ground slope along the hull, + nose uphill (0 on the flat)
+ * @property {number} [drag]    extra resistance, in g (a thrown track dragging), opposing motion
  */
 
 /**
@@ -100,9 +104,13 @@ export function stepDrivetrain(e, inp, v, dt) {
     if (inp.starter && !e.running && e.fuel > 0 && (inp.gear === 'N' || inp.clutch)) te += P.starterTorque * Math.max(0, 1 - rpm / 400);
     te -= friction(rpm);
 
-    // Forces on the hull: rolling and internal losses, air, brakes. All oppose motion.
+    // Forces on the hull: rolling and internal losses, air, brakes, all against motion; and gravity along a slope.
     const sign = Math.sign(v);
-    const resist = P.rollingCoeff * P.mass * 9.81 + P.trackDrag * Math.abs(v) + P.airDrag * v * v + inp.brake * P.brakeG * P.mass * 9.81;
+    const grade = inp.grade || 0, cos = Math.sqrt(1 - grade * grade), mg = P.mass * 9.81;
+    const hold = (P.rollingCoeff * cos + inp.brake * P.brakeG + (inp.drag || 0)) * mg; // what keeps a stopped tank stopped
+    const resist = hold + P.trackDrag * Math.abs(v) + P.airDrag * v * v;
+    const gravity = -grade * mg;               // pulls back down the slope, whichever way we move
+    const grip = P.grip * cos * mg;            // the tracks cannot push (or hold back) harder than this
 
     const g = GEARS[inp.gear] || 0;
     const gt = g * P.final;                    // engine turns per sprocket turn, signed
@@ -113,10 +121,11 @@ export function stepDrivetrain(e, inp, v, dt) {
       // Try the clutch locked: engine and tank move as one.
       const k = P.sprocketR / gt;              // m/s of ground speed per rad/s of crank
       const jEq = P.engineJ + P.mass * k * k;
-      const tLoad = -sign * resist * k * (sign === 0 ? 0 : 1);
-      let alpha = (te * P.efficiency + tLoad) / jEq;
-      // Standing still against rolling resistance: no creep unless the drive beats it.
-      if (Math.abs(v) < 0.05 && Math.abs(te * P.efficiency / k) < P.rollingCoeff * P.mass * 9.81 + inp.brake * P.brakeG * P.mass * 9.81) alpha = Math.min(0, alpha);
+      // Pull at the tracks from the engine, limited by grip (the tracks would slip).
+      const pull = Math.max(-grip, Math.min(grip, te * P.efficiency / k));
+      let alpha = ((pull - sign * resist + gravity) * k) / jEq;
+      // Standing still: no creep unless the drive and the slope together beat rolling resistance and brakes.
+      if (Math.abs(v) < 0.05 && Math.abs(pull + gravity) < hold) alpha = Math.min(0, alpha);
       const tClutch = te - P.engineJ * alpha;
       if (Math.abs(tClutch) <= e.clutchCap) {
         locked = true;
@@ -126,14 +135,18 @@ export function stepDrivetrain(e, inp, v, dt) {
     }
     if (!locked) {
       // Slipping (or no gear): the clutch passes at most its capacity, from the faster side to the slower.
-      const tc = gt !== 0 ? e.clutchCap * Math.sign(e.omega - wWheel) : 0;
+      // The clutch passes at most its capacity, and no more than the tracks can put down: past that they slip
+      // and the engine runs free of the load instead of being dragged down.
+      const tcMax = gt !== 0 ? Math.min(e.clutchCap, grip * P.sprocketR / Math.abs(gt) / P.efficiency) : 0;
+      const tc = tcMax * Math.sign(e.omega - wWheel);
       e.omega = Math.max(0, e.omega + (te - tc) / P.engineJ * h);
-      const drive = gt !== 0 ? tc * gt / P.sprocketR * P.efficiency : 0;
-      if (Math.abs(v) < 0.05 && Math.abs(drive) <= P.rollingCoeff * P.mass * 9.81 + inp.brake * P.brakeG * P.mass * 9.81) {
-        v = 0; // static friction holds it
+      const drive = gt !== 0 ? Math.max(-grip, Math.min(grip, tc * gt / P.sprocketR * P.efficiency)) : 0;
+      const push = drive + gravity;
+      if (Math.abs(v) < 0.05 && Math.abs(push) <= hold) {
+        v = 0; // static friction and brakes hold it
       } else {
-        const nv = v + (drive - sign * resist) / P.mass * h;
-        v = sign !== 0 && Math.sign(nv) !== sign && Math.abs(drive) < resist ? 0 : nv;
+        const nv = v + (push - sign * resist) / P.mass * h;
+        v = sign !== 0 && Math.sign(nv) !== sign && Math.abs(push) < resist ? 0 : nv;
       }
     }
 
@@ -151,6 +164,37 @@ export function stepDrivetrain(e, inp, v, dt) {
     }
   }
   return {v, event};
+}
+
+/**
+ * Steepest grade (as a fraction, 0.3 = 30 %) the tank can climb at a steady crawl in each gear at full
+ * throttle: the best pull the engine gives in that gear (at its torque peak, within the governor),
+ * limited by grip, against rolling resistance and the slope. Speed-dependent losses are counted at the
+ * speed of that torque peak.
+ * @returns {Record<string, {grade:number, mph:number}>}
+ */
+export function gradeTable() {
+  /** @type {Record<string, {grade:number, mph:number}>} */
+  const out = {};
+  for (const g of ['1', '2', '3', '4', '5', 'R']) {
+    let best = {grade:0, mph:0};
+    for (let rpm = 600; rpm <= P.governorRpm; rpm += 50) {
+      const k = P.sprocketR / Math.abs(GEARS[g] * P.final), v = rpm / RPM * k;
+      const losses = P.trackDrag * v + P.airDrag * v * v;
+      const pull = (fullTorque(rpm) - friction(rpm)) * P.efficiency / k - losses;
+      // Solve pull = mg (sin + c·cos) and pull ≤ grip·mg·cos for the angle.
+      const mg = P.mass * 9.81;
+      let lo = 0, hi = Math.PI / 2.5;
+      for (let i = 0; i < 40; i++) {
+        const a = (lo + hi) / 2;
+        const need = mg * (Math.sin(a) + P.rollingCoeff * Math.cos(a));
+        if (need <= Math.min(pull, P.grip * mg * Math.cos(a) - losses)) lo = a; else hi = a;
+      }
+      if (Math.tan(lo) > best.grade) best = {grade:Math.tan(lo), mph:v * 2.237};
+    }
+    out[g] = best;
+  }
+  return out;
 }
 
 export const rpmOf = (/** @type {Engine} */ e) => e.omega * RPM;

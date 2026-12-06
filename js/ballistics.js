@@ -27,9 +27,6 @@ export function g1Cd(mach) {
   return G1_CD[i - 1] + f * (G1_CD[i] - G1_CD[i - 1]);
 }
 
-/** Air density ratio and speed of sound at a height (m). @param {number} h */
-const airAt = (h) => ({rho:Math.exp(-Math.max(0, h) / 9300), sound:340.3 - 0.0041 * Math.max(0, Math.min(11000, h))});
-
 /**
  * @typedef {Object} Round
  * @property {string} id
@@ -50,16 +47,54 @@ export function makeRound(spec) {
   return {trace:0, ...spec, kTable};
 }
 
-/** Drag factor k (1/m) at a speed and height: deceleration = k·v². @param {Round} r @param {number} v @param {number} h */
+/**
+ * Drag factor k (1/m) at a speed and height: deceleration = k·v². Thinner, colder air higher up:
+ * density falls off with a 9.3 km scale height, the speed of sound by 4.1 m/s per km.
+ * @param {Round} r @param {number} v @param {number} h
+ */
 function dragK(r, v, h) {
-  const a = airAt(h);
-  const vs = Math.min(K_MAX_V, v * 340.3 / a.sound); // same Mach number at sea-level sound speed
+  const hh = h > 0 ? h : 0;
+  const rho = Math.exp(-hh / 9300), sound = 340.3 - 0.0041 * (hh < 11000 ? hh : 11000);
+  const vs = Math.min(K_MAX_V, v * 340.3 / sound); // same Mach number at sea-level sound speed
   const i = Math.floor(vs), f = vs - i;
-  return (r.kTable[i] + f * (r.kTable[i + 1] - r.kTable[i])) * a.rho;
+  return (r.kTable[i] + f * (r.kTable[i + 1] - r.kTable[i])) * rho;
 }
 
 /**
- * A shot in flight, world coordinates (y up).
+ * Shot state in a flat Float64Array, so many shots can sit in one preallocated buffer.
+ * Each shot takes SHOT_STRIDE numbers from its offset: position x y z, velocity x y z, time of flight.
+ */
+export const SHOT_STRIDE = 7;
+
+/**
+ * Advance the shot stored at offset o in buffer S by dt (midpoint method). No allocation.
+ * Returns true while it is still above the ground plane; on landing it is backed up to y = 0.
+ * @param {Round} r @param {Float64Array} S @param {number} o @param {number} dt
+ */
+export function advance(r, S, o, dt) {
+  const px = S[o], py = S[o + 1], pz = S[o + 2], vx = S[o + 3], vy = S[o + 4], vz = S[o + 5];
+  // Acceleration at the start.
+  let sp = Math.sqrt(vx * vx + vy * vy + vz * vz), k = dragK(r, sp, py) * sp;
+  const mx = vx - k * vx * dt / 2, my = vy + (-G - k * vy) * dt / 2, mz = vz - k * vz * dt / 2; // velocity at the midpoint
+  // Acceleration at the midpoint.
+  sp = Math.sqrt(mx * mx + my * my + mz * mz);
+  k = dragK(r, sp, py + vy * dt / 2) * sp;
+  const nx = px + mx * dt, ny = py + my * dt, nz = pz + mz * dt;
+  const wx = vx - k * mx * dt, wy = vy + (-G - k * my) * dt, wz = vz - k * mz * dt;
+  if (ny > 0) {
+    S[o] = nx; S[o + 1] = ny; S[o + 2] = nz; S[o + 3] = wx; S[o + 4] = wy; S[o + 5] = wz; S[o + 6] += dt;
+    return true;
+  }
+  // Hit the ground during this step: go back to where it crossed y = 0.
+  const f = py / (py - ny);
+  S[o] = px + (nx - px) * f; S[o + 1] = 0; S[o + 2] = pz + (nz - pz) * f;
+  S[o + 3] = vx + (wx - vx) * f; S[o + 4] = vy + (wy - vy) * f; S[o + 5] = vz + (wz - vz) * f;
+  S[o + 6] += dt * f;
+  return false;
+}
+
+/**
+ * A single shot as a plain object (range tables, tests). Stepped with the same code as the buffer.
  * @typedef {Object} Shot
  * @property {Round} round
  * @property {number[]} p  position
@@ -70,29 +105,13 @@ function dragK(r, v, h) {
 /** @param {Round} round @param {number[]} p @param {number[]} v @returns {Shot} */
 export const createShot = (round, p, v) => ({round, p:[...p], v:[...v], t:0});
 
-/** @param {Round} r @param {number[]} p @param {number[]} v @returns {number[]} */
-function accel(r, p, v) {
-  const s = Math.hypot(v[0], v[1], v[2]);
-  const k = dragK(r, s, p[1]) * s;
-  return [-k * v[0], -G - k * v[1], -k * v[2]];
-}
-
-/** Advance a shot by dt (midpoint method). Returns true while it is still above the ground plane. @param {Shot} s @param {number} dt */
+const one = new Float64Array(SHOT_STRIDE);
+/** Advance a shot object by dt. Returns true while it is still above the ground plane. @param {Shot} s @param {number} dt */
 export function stepShot(s, dt) {
-  const a1 = accel(s.round, s.p, s.v);
-  const vm = [s.v[0] + a1[0] * dt / 2, s.v[1] + a1[1] * dt / 2, s.v[2] + a1[2] * dt / 2];
-  const pm = [s.p[0] + s.v[0] * dt / 2, s.p[1] + s.v[1] * dt / 2, s.p[2] + s.v[2] * dt / 2];
-  const a2 = accel(s.round, pm, vm);
-  const p0 = s.p.slice(), v0 = s.v.slice();
-  for (let i = 0; i < 3; i++) { s.p[i] += vm[i] * dt; s.v[i] += a2[i] * dt; }
-  s.t += dt;
-  if (s.p[1] > 0) return true;
-  // Hit the ground during this step: go back to where it crossed y = 0.
-  const f = p0[1] / (p0[1] - s.p[1]);
-  for (let i = 0; i < 3; i++) { s.p[i] = p0[i] + (s.p[i] - p0[i]) * f; s.v[i] = v0[i] + (s.v[i] - v0[i]) * f; }
-  s.t -= dt * (1 - f);
-  s.p[1] = 0;
-  return false;
+  one[0] = s.p[0]; one[1] = s.p[1]; one[2] = s.p[2]; one[3] = s.v[0]; one[4] = s.v[1]; one[5] = s.v[2]; one[6] = s.t;
+  const up = advance(s.round, one, 0, dt);
+  s.p[0] = one[0]; s.p[1] = one[1]; s.p[2] = one[2]; s.v[0] = one[3]; s.v[1] = one[4]; s.v[2] = one[5]; s.t = one[6];
+  return up;
 }
 
 /** Fixed step for flying shots, s. Small enough that the error at 3 km is well under a metre. */

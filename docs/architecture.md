@@ -15,10 +15,10 @@ Plain ES modules loaded straight by the browser. No build, no TypeScript (JSDoc 
 |---|---|---|
 | `js/main.js` | Game state object, layout of the sights per station, station switching, fullscreen, keyboard, turret drives, driving (steering), guns wiring, HUD text, the frame loop and rendering | both |
 | `js/ballistics.js` | G1 point-mass flight, drag tables, range-table helpers, round definitions (75 mm AP/HE, .30 ball/tracer) | neither (pure) |
-| `js/shots.js` | Shots in flight: steps them at 1/200 s, hit tests against range targets (sphere pre-check, then box in the target's frame), tracer heads and streaks | Three.js |
+| `js/shots.js` | Shots in flight, all in one preallocated Float64Array used as a sliding-window ring (no garbage per round or step): steps them at 1/200 s, hit tests against range targets (sphere pre-check, then box in the target's frame), tracer heads and streaks | Three.js |
 | `js/loader.js` | Ammunition stowage, 75 mm loading with the safety, AUTO, coax and bow belt changes | pure |
 | `js/mg.js` | M1919 rate of fire, tracer mix, spread | pure |
-| `js/drivetrain.js` | Ford GAA torque curve, clutch bite and slip, gearbox, stall/start, fuel | pure |
+| `js/drivetrain.js` | Ford GAA torque curve, clutch bite and slip, gearbox, stall/start, fuel, slope and track grip, grade table | pure |
 | `js/hullmotion.js` | Hull pitch/roll/heave springs (recoil, squat, bounce) and the elevation gyrostabilizer | pure |
 | `js/driver.js` | Driver controls: tillers are handles in main.js; here the hand throttle, gear gate (sticky zones), starter, dials | DOM |
 | `js/bowgunner.js` | Bow gunner's aim-and-trigger pad | DOM |
@@ -30,12 +30,15 @@ Plain ES modules loaded straight by the browser. No build, no TypeScript (JSDoc 
 | `js/world.js` | Test field: ground, haze, props, firing range targets, map data, contact-shadow blobs | Three.js |
 | `js/textures.js` | Procedural canvas textures (ground grain, grime, rust, canvas, charred, shadow blob) | Three.js |
 | `js/fx.js` | Muzzle flashes, HE/AP bursts, craters, dust puffs, burning wrecks | Three.js |
+| `js/terrain.js` | Ground height (flat, plus sine hills on the training course), hull tilt from four sample points | neither (pure) |
+| `js/collide.js` | Ground-plane collisions: tank footprint vs oriented boxes; obstacle kinds none / crush / solid / trap | neither (pure) |
+| `js/training.js` | Driver training course: dirt track, marker posts (crushable), buildings (solid), Czech hedgehogs (trap) and their collision boxes | Three.js |
 | `js/sherman.js` | Low-poly M4A3 (75) model, rigged turret/gun/bow MG, named mounts for every crew sight and muzzle | Three.js |
 
 ## Frame order (main.js `frame`)
 
 1. `updateTurret` – handles/keys → traverse and elevation rates (power traverse dead while loading).
-2. `updateDrive` – drivetrain step, steering (controlled differential), position, hull motion, odometer.
+2. `updateDrive` – drivetrain step, steering (controlled differential), position, collisions (training only), hull motion, odometer.
 3. `applyTank` – write state into the Three.js rig.
 4. `updateGuns` – loader, coax and bow MG.
 5. `shots.update`, `fx.update`.

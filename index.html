@@ -34,6 +34,22 @@ body[data-station=outside]{background:#b4c2c0}
 #stList button.on{border-color:var(--amber);color:var(--amber)}
 #stList button:disabled{opacity:.4;cursor:default}
 #stList small{display:block;color:var(--dim);font-size:13px;margin-top:2px}
+/* Picker header: title, then Menu and Close, on one row above the station buttons. */
+#stPop .head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+#stPop .head h2{flex:1;margin:0}
+#stPop .head .x{float:none}
+/* Main menu: a full screen of its own, opened from the station picker; the game is paused while it is up. */
+#menuPop{position:fixed;inset:0;z-index:20;background:radial-gradient(ellipse 80% 70% at 50% 40%,#2a2d1f 0%,#17190f 60%,#0b0c07 100%);overflow:auto;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#menuPop[hidden]{display:none}
+.menuBody{max-width:560px;margin:0 auto}
+#menuPop h1{margin:0;font-size:34px;line-height:1.05;letter-spacing:.02em}
+#menuPop .sub{color:var(--dim);margin:0 0 10px}
+#menuPop h3{margin:6px 0 0;font-size:15px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
+.menuList{display:flex;flex-direction:column;gap:8px}
+.menuList button{min-height:52px;padding:6px 14px;border-radius:10px;border:1px solid rgba(230,235,210,.25);background:rgba(255,255,255,.04);color:var(--ink);font:600 20px/1.1 "Saira Condensed",sans-serif;text-align:left;cursor:pointer}
+.menuList button small{display:block;color:var(--dim);font:500 14px/1.25 "Saira Condensed",sans-serif;margin-top:2px}
+#menuResume{border-color:var(--amber);color:var(--amber);text-align:center}
+.menuList .plain{min-height:44px;text-align:center;font-size:17px}
 #helpBtn{min-width:36px;min-height:36px;border-radius:50%;border:1px solid rgba(230,235,210,.35);background:var(--panel);color:var(--ink);font:700 18px/1 "Saira Condensed",sans-serif;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 #frame{position:fixed;pointer-events:none;border-radius:4px;box-shadow:0 0 0 10px #22251a,0 0 0 12px #0a0b07,0 10px 40px 14px rgba(0,0,0,.7),inset 0 0 26px 8px rgba(0,0,0,.6);background:linear-gradient(180deg,rgba(70,110,90,.10),rgba(20,50,40,.22))}
@@ -242,7 +258,19 @@ body[data-map] .compass{display:none!important}
 </div>
 <div id="toast" role="status"></div>
 <div id="stPop" class="pop" hidden>
-  <div class="card"><button class="x" data-close>Close</button><h2>Crew station</h2><div id="stList"></div></div>
+  <div class="card"><div class="head"><h2>Crew station</h2><button class="x" id="menuBtn">Menu</button><button class="x" data-close>Close</button></div><div id="stList"></div></div>
+</div>
+<div id="menuPop" hidden>
+  <div class="menuBody">
+    <h1>Sherman crew</h1><p class="sub">Paused</p>
+    <div class="menuList">
+      <button id="menuResume">Resume</button>
+      <h3>Scenarios</h3>
+      <button data-scenario="range">Firing range<small>Test field with targets from 200 m to 2.5 km. Starts at the commander.</small></button>
+      <button data-scenario="training">Driver training<small>Marked track with buildings. Starts in the driver's seat, engine off.</small></button>
+      <button id="menuHelp" class="plain">Crew manual</button>
+    </div>
+  </div>
 </div>
 <div id="helpPop" class="pop" hidden>
   <div class="card">
@@ -263,7 +291,7 @@ body[data-map] .compass{display:none!important}
     </ul>
     <h3>Screen</h3>
     <ul>
-      <li>Tap the tank icon (top left) to change crew station. Double-tap it for fullscreen: the sights grow as big as the screen allows and the controls float over them, half see-through. Double-tap again to go back.</li>
+      <li>Tap the tank icon (top left) to change crew station. Menu, in that box, opens the main menu and pauses the game. Pick a scenario there to start it afresh. Double-tap it for fullscreen: the sights grow as big as the screen allows and the controls float over them, half see-through. Double-tap again to go back.</li>
     </ul>
     <h3>Commander</h3>
     <ul>
@@ -299,6 +327,9 @@ body[data-map] .compass{display:none!important}
       <li>For reverse, rest on R until the ring fills (about 0.8 s), then let go.</li>
       <li>Pull one lever to turn that way. Full pull is the tightest turn the differential allows (about 9 m radius), and a turn scrubs off some speed. The tank cannot turn on the spot: no movement, no turn. In reverse the nose swings the other way. Pull both to brake.</li>
       <li>The engine starts off. Hold START (red) in N until it catches. Starting off in a high gear, or stopping in gear, stalls it. It will only crank in N.</li>
+      <li>Driver training (main menu): drive up the dirt track between the posts. Posts fold under the tracks. Buildings are solid: run into one and the tank stops dead, and above a walking pace that is a crash that throws the hull forward. Unless your thumb is on the gear lever (clutch in), the engine stalls.</li>
+      <li>Steer round the steel tank traps (Czech hedgehogs) on and beside the track. Run onto one and it breaks the track on that side. The engine keeps running and the other track still drives, but the tank can only pivot round the broken one. Break both and it cannot move. Start the training again from the menu.</li>
+      <li>Three hills cross the track; the yellow board at the foot gives the steepest grade. Steepest steady climb in each gear at full throttle: 1st about 60 % (the tracks' grip runs out before the engine does), 2nd 35 %, 3rd 17 %, 4th 8 %, 5th 3 %. Change down before the hill: a stall on the slope holds the tank in gear, and in N it rolls back. Downhill it gathers speed unless you brake or stay in a low gear and let the engine hold it back.</li>
       <li>Bottom left: speedometer (mph) with a mileage counter in tenths, rev counter (tachometer), fuel and starter. Top speed is about 26 mph in 5th. Top right: the hull compass, with the heading under the red line.</li>
     </ul>
   </div>

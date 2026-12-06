@@ -20,6 +20,9 @@ import {createCompass, setCompass} from './compass.js';
 import {createShots} from './shots.js';
 import {createFx} from './fx.js';
 import {createHullMotion, stepHull, recoil} from './hullmotion.js';
+import {touching, CRASH_SPEED} from './collide.js';
+import {buildTrainingCourse, flatten, resetCourse, TRAINING_START, TRAINING_TERRAIN} from './training.js';
+import {FLAT, heightAt, tiltAt} from './terrain.js';
 
 const D = Math.PI / 180;
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -41,6 +44,10 @@ const setText = (/** @type {string} */ id, /** @type {string} */ v) => { const e
  * @property {number} traverseRate current turret speed, deg/s, + clockwise
  * @property {number} elevateRate  current elevation speed, deg/s, + up
  * @property {number} speed        ground speed, m/s, + forward
+ * @property {number} driveV       speed of the driven track(s), m/s: the drivetrain's side of things. Equals speed
+ *                                 unless a track is broken
+ * @property {boolean} brokenLeft   left track broken on a tank trap
+ * @property {boolean} brokenRight  right track broken
  */
 
 /**
@@ -51,7 +58,9 @@ const setText = (/** @type {string} */ id, /** @type {string} */ v) => { const e
  * @property {{weapon:Weapon, sight:GunnerSight}} gunner
  * @property {import('./driver.js').DriverState} driver
  * @property {import('./bowgunner.js').BowGunner} bowGunner
+ * @property {ScenarioId} scenario
  */
+/** @typedef {'range'|'training'} ScenarioId */
 
 /** @type {{id:StationId, label:string}[]} */
 const STATIONS = [
@@ -78,11 +87,12 @@ const ELEVATE = {maxRate:4, accel:20};   // hand-wheel elevation, deg/s
 /** @type {Game} */
 const game = {
   station:'commander',
-  tank:{x:0, z:0, heading:0, yawRate:0, turretDeg:0, gunDeg:0, traverseRate:0, elevateRate:0, speed:0},
+  tank:{x:0, z:0, heading:0, yawRate:0, turretDeg:0, gunDeg:0, traverseRate:0, elevateRate:0, speed:0, driveV:0, brokenLeft:false, brokenRight:false},
   commander:{block:0},
   gunner:{weapon:'main', sight:'periscope'},
   driver:{gear:'N', throttle:0, clutch:false, leftBrake:0, rightBrake:0, fuel:0.85, starter:false, running:false, rpm:0, speed:0, odo:0},
-  bowGunner:{trav:0, elev:0, firing:false, reloading:false, flash:0}
+  bowGunner:{trav:0, elev:0, firing:false, reloading:false, flash:0},
+  scenario:'range'
 };
 
 /* ---------- three.js setup ---------- */
@@ -93,6 +103,10 @@ renderer.setClearColor(0x000000, 0);
 renderer.autoClear = false;
 
 const world = createWorld();
+// Driver training course: built once, shown only in that scenario. Solid things and posts to flatten.
+const course = buildTrainingCourse();
+course.group.visible = false;
+world.scene.add(course.group);
 const rig = buildSherman();
 world.scene.add(rig.root);
 // Own tank's contact shadow: follows position and heading on the ground, not the hull's rocking.
@@ -113,16 +127,23 @@ const hull = createHullMotion();
 /** Gun elevation in the turret: the gunner's setting plus the stabilizer's correction, within the mount's stops. */
 const gunInTurret = () => Math.max(GUN_LIMITS.min, Math.min(GUN_LIMITS.max, game.tank.gunDeg + hull.stab));
 
-/** @param {TankState} t */
+/** Ground of the current scenario (flat on the range, hills on the training course). */
+let terrain = FLAT;
+/** How the ground under the tank tilts it: refreshed every frame, never reallocated. */
+const tilt = {y:0, pitch:0, roll:0, grade:0};
+const groundAt = (/** @type {number} */ x, /** @type {number} */ z) => heightAt(terrain, x, z);
+
+/** The hull sits on the ground under it, tilted to match, with the suspension's own motion on top. @param {TankState} t */
 function applyTank(t) {
-  rig.root.position.set(t.x, hull.heave, t.z);
-  rig.root.rotation.set(hull.pitch * D, -t.heading * D, hull.roll * D, 'YXZ');
+  tiltAt(terrain, t.x, t.z, t.heading, tilt);
+  rig.root.position.set(t.x, tilt.y + hull.heave, t.z);
+  rig.root.rotation.set(tilt.pitch + hull.pitch * D, -t.heading * D, tilt.roll + hull.roll * D, 'YXZ');
   rig.turret.rotation.y = -t.turretDeg * D;
   rig.gun.rotation.x = gunInTurret() * D;
   rig.bowMg.rotation.set(game.bowGunner.elev * D, -game.bowGunner.trav * D, 0, 'YXZ');
   rig.root.updateMatrixWorld(true);
-  ownShadow.position.set(t.x, 0.02, t.z);
-  ownShadow.rotation.y = -t.heading * D;
+  ownShadow.position.set(t.x, tilt.y + 0.05, t.z);
+  ownShadow.rotation.set(tilt.pitch, -t.heading * D, tilt.roll, 'YXZ');
 }
 
 /* ---------- layout ---------- */
@@ -256,6 +277,40 @@ $('orient').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' || e.key === ' ') openStations();
   if (e.key === 'f') setFull(!full);
 });
+/* Main menu: reached from the station picker. The game stands still while it is open. */
+$('menuBtn').addEventListener('click', () => { popup('stPop', false); popup('menuPop', true); });
+$('menuHelp').addEventListener('click', () => { popup('menuPop', false); popup('helpPop', true); });
+$('menuResume').addEventListener('click', () => popup('menuPop', false));
+for (const b of document.querySelectorAll('#menuPop [data-scenario]')) {
+  b.addEventListener('click', () => { startScenario(/** @type {ScenarioId} */ (/** @type {HTMLElement} */ (b).dataset.scenario)); popup('menuPop', false); });
+}
+/**
+ * Start a scenario from scratch: tank back at its start, stopped, engine off, in neutral.
+ * Firing range: the test field with its targets, at the commander's seat. Driver training: the course
+ * instead of the range, at the driver's seat.
+ * @param {ScenarioId} id
+ */
+function startScenario(id) {
+  game.scenario = id;
+  const training = id === 'training';
+  world.props.visible = !training;
+  course.group.visible = training;
+  // The range targets can only be hit on the range.
+  world.targets.length = 0;
+  if (!training) world.targets.push(...rangeTargets);
+  resetCourse(course);
+  terrain = training ? TRAINING_TERRAIN : FLAT;
+  const start = training ? TRAINING_START : {x:0, z:0, heading:0};
+  Object.assign(game.tank, start, {brokenLeft:false, brokenRight:false, driveV:0, yawRate:0, speed:0, turretDeg:0, gunDeg:0, traverseRate:0, elevateRate:0});
+  Object.assign(engine, createEngine(), {fuel:engine.fuel});
+  Object.assign(game.driver, {gear:'N', throttle:0, clutch:false, starter:false, running:false, rpm:0, speed:0});
+  Object.assign(hull, createHullMotion());
+  setStation(training ? 'driver' : 'commander');
+  followTank(true);
+  showToast(training ? 'Driver training: start the engine (N, hold START) and drive up the marked track.' : 'Firing range', 5000);
+}
+/** True while the main menu is up: the simulation does not advance. */
+function paused() { return !$('menuPop').hidden; }
 $('stList').addEventListener('click', (e) => {
   const b = /** @type {HTMLElement} */ (e.target).closest('button');
   if (!b) return;
@@ -263,7 +318,7 @@ $('stList').addEventListener('click', (e) => {
   popup('stPop', false);
 });
 
-let lastFollow = {x:0, z:0};
+const lastFollow = {x:0, z:0, y:0};
 /** Keep the outside camera on the tank as it drives. @param {boolean} reset */
 function followTank(reset) {
   const t = game.tank;
@@ -271,8 +326,10 @@ function followTank(reset) {
     orbitCam.position.x += t.x - lastFollow.x;
     orbitCam.position.z += t.z - lastFollow.z;
   }
-  orbit.target.set(t.x, 1.5, t.z);
-  lastFollow = {x:t.x, z:t.z};
+  const y = groundAt(t.x, t.z);
+  if (!reset) orbitCam.position.y += y - lastFollow.y;
+  orbit.target.set(t.x, 1.5 + y, t.z);
+  lastFollow.x = t.x; lastFollow.z = t.z; lastFollow.y = y;
 }
 
 /** @param {StationId} id */
@@ -402,9 +459,12 @@ function onImpact(hit) {
   const head = `${hit.round.name}: ${Math.round(hit.range)} m · ${hit.t.toFixed(2)} s · ${Math.round(hit.v)} m/s`;
   showToast(said.length ? `${head} · ${said.join(' · ')}` : head, said.length ? 5000 : 4000);
 }
-const shots = createShots(world.scene, world.targets, onImpact);
+const shots = createShots(world.scene, world.targets, onImpact, groundAt);
+const rangeTargets = [...world.targets];
 
 const muzzlePos = new THREE.Vector3(), muzzleDir = new THREE.Vector3(), muzzleQuat = new THREE.Quaternion();
+/** The last muzzle position as an array, reused for the flash effects (no garbage per round). */
+const muzzleAt = [0, 0, 0];
 /**
  * Send a round out of a muzzle, with an optional small spread (radians, right and up).
  * @param {import('./ballistics.js').Round} round @param {string} mountName @param {number} [sx] @param {number} [sy]
@@ -414,9 +474,10 @@ function launch(round, mountName, sx = 0, sy = 0) {
   m.getWorldPosition(muzzlePos);
   m.getWorldQuaternion(muzzleQuat);
   muzzleDir.set(sx, sy, -1).normalize().applyQuaternion(muzzleQuat);
-  const t = game.tank;
-  const tv = [Math.sin(t.heading * D) * t.speed, 0, -Math.cos(t.heading * D) * t.speed];
-  shots.fire(round, muzzlePos.toArray(), [0, 1, 2].map((i) => muzzleDir.getComponent(i) * round.v0 + tv[i]));
+  muzzlePos.toArray(muzzleAt);
+  const t = game.tank, v = round.v0;
+  shots.fire(round, muzzlePos.x, muzzlePos.y, muzzlePos.z,
+    muzzleDir.x * v + Math.sin(t.heading * D) * t.speed, muzzleDir.y * v, muzzleDir.z * v - Math.cos(t.heading * D) * t.speed);
 }
 
 /* Loader and main gun. Starts unloaded with the safety off, half AP and half HE. */
@@ -426,7 +487,7 @@ function fireMainGun() {
   const r = fireBreech(loader);
   if (!r) { showToast('Not loaded'); return; }
   launch(ROUNDS[r], 'gunMuzzle');
-  fx.muzzleFlash(muzzlePos.toArray());
+  fx.muzzleFlash(muzzleAt);
   recoil(hull, game.tank.turretDeg);
 }
 
@@ -437,22 +498,24 @@ let coaxTrigger = false;
 const coaxShoot = (/** @type {boolean} */ tracer, /** @type {number} */ sx, /** @type {number} */ sy) => {
   loader.coax--;
   launch(tracer ? MG_ROUNDS.tracer : MG_ROUNDS.ball, 'coaxMuzzle', sx, sy);
-  fx.mgFlash(muzzlePos.toArray());
+  fx.mgFlash(muzzleAt);
 };
 const bowShoot = (/** @type {boolean} */ tracer, /** @type {number} */ sx, /** @type {number} */ sy) => {
   loader.bow--;
   launch(tracer ? MG_ROUNDS.tracer : MG_ROUNDS.ball, 'bowMgMuzzle', sx, sy);
-  fx.mgFlash(muzzlePos.toArray());
+  fx.mgFlash(muzzleAt);
   game.bowGunner.flash = 0.05; // the glow under the periscope
 };
+const coaxAmmo = () => loader.coax > 0 && loader.coaxReload === 0;
+const bowAmmo = () => loader.bow > 0 && loader.bowReload === 0;
 /** @param {number} dt */
 function updateGuns(dt) {
   const done = stepLoader(loader, dt);
   if (done.bow && game.station === 'bowGunner') showToast('Belt in');
   game.bowGunner.reloading = loader.bowReload > 0;
   game.bowGunner.flash = Math.max(0, game.bowGunner.flash - dt);
-  stepMg(coax, coaxTrigger && game.gunner.weapon === 'coax', dt, () => loader.coax > 0 && loader.coaxReload === 0, coaxShoot);
-  stepMg(bowMg, game.bowGunner.firing && !game.bowGunner.reloading, dt, () => loader.bow > 0 && loader.bowReload === 0, bowShoot);
+  stepMg(coax, coaxTrigger && game.gunner.weapon === 'coax', dt, coaxAmmo, coaxShoot);
+  stepMg(bowMg, game.bowGunner.firing && !game.bowGunner.reloading, dt, bowAmmo, bowShoot);
 }
 
 const fireBtn = $('gFire');
@@ -510,6 +573,14 @@ const driverCtl = createDriverControls(game.driver, showToast);
 const engine = createEngine();
 const bowCtl = createBowControls(game.bowGunner);
 
+/** Centre to centre of the tracks, m (83 in). The hull pivots about one track when the other is broken. */
+const TRACK_GAUGE = 2.11;
+/** A broken track dragging on the ground, as extra resistance in g. */
+const BROKEN_DRAG = 0.12;
+/** Reused every frame: drivetrain input and the hull's place before this step's move. */
+const driveIn = {gear:'N', clutch:false, throttle:0, brake:0, starter:false, grade:0, drag:0};
+const before = {x:0, z:0, heading:0};
+
 /** Powertrain and hull movement. Runs whatever station you are at. @param {number} dt */
 function updateDrive(dt) {
   const dv = game.driver, t = game.tank;
@@ -521,16 +592,28 @@ function updateDrive(dt) {
   const both = Math.min(dv.leftBrake, dv.rightBrake);
   const steer = dv.rightBrake - dv.leftBrake; // + turns right
   const brake = both + STEER.scrub * Math.abs(steer);
-  const r = stepDrivetrain(engine, {gear:dv.gear, clutch:dv.clutch, throttle:dv.throttle, brake, starter:dv.starter}, t.speed, dt);
-  const accel = (r.v - t.speed) / Math.max(dt, 1e-3);
-  t.speed = r.v;
+  // Slope along the hull from where it stands now; a broken track drags along and scrubs speed.
+  tiltAt(terrain, t.x, t.z, t.heading, tilt);
+  const oneTrack = t.brokenLeft !== t.brokenRight, noTrack = t.brokenLeft && t.brokenRight;
+  driveIn.gear = dv.gear; driveIn.clutch = dv.clutch; driveIn.throttle = dv.throttle; driveIn.starter = dv.starter;
+  driveIn.brake = oneTrack ? both : brake; driveIn.grade = tilt.grade; driveIn.drag = oneTrack ? BROKEN_DRAG : 0;
+  const r = stepDrivetrain(engine, driveIn, t.driveV, dt);
+  // Both tracks broken: nothing moves, whatever the engine does (in gear it labours and stalls).
+  t.driveV = noTrack ? 0 : r.v;
+  // One track broken: the good one still drives and the hull pivots about the broken one, which just
+  // drags. The centre moves at half the good track's speed and the levers cannot steer.
+  const v = oneTrack ? t.driveV / 2 : t.driveV;
+  const accel = (v - t.speed) / Math.max(dt, 1e-3);
+  t.speed = v;
   stepHull(hull, t.speed, accel, t.turretDeg, dt);
   // No neutral steer: with the tank stopped the levers only brake. In reverse the nose swings the other way.
-  const yawTarget = steer * t.speed / STEER.minRadius / D;
+  const yawTarget = oneTrack ? (t.brokenLeft ? -1 : 1) * t.driveV / TRACK_GAUGE / D : steer * t.speed / STEER.minRadius / D;
   t.yawRate += (yawTarget - t.yawRate) * Math.min(1, dt / STEER.lag);
+  before.x = t.x; before.z = t.z; before.heading = t.heading;
   t.heading = (t.heading + t.yawRate * dt + 360) % 360;
   t.x += Math.sin(t.heading * D) * t.speed * dt;
   t.z -= Math.cos(t.heading * D) * t.speed * dt;
+  if (game.scenario === 'training') collide(before);
   dv.running = engine.running;
   dv.rpm = rpmOf(engine);
   dv.speed = t.speed;
@@ -539,6 +622,60 @@ function updateDrive(dt) {
   if (r.event === 'stall') showToast('Engine stalled. Shift to N and hold START.');
   if (r.event === 'start') showToast('Engine running');
   if (r.event === 'empty') showToast('Out of fuel');
+}
+
+/**
+ * Tank against the course. Posts fold under the tracks. A building stops the tank dead where it was a
+ * moment before: we cannot knock buildings down. Above a walking pace that is a crash: the hull pitches
+ * hard and, unless the clutch is in, the engine stalls. Slower, it is a bump, and the engine still
+ * stalls against the wall if the clutch is out. A tank trap breaks the track on the side that met it;
+ * the engine keeps running and the other track still drives.
+ * @param {{x:number, z:number, heading:number}} before position at the start of this step
+ */
+function collide(before) {
+  const t = game.tank;
+  const hit = touching(t, course.obstacles);
+  for (const o of hit.crushed) {
+    o.hit = true;
+    const m = course.meshes.get(o);
+    if (m) flatten(m, t.heading, t.speed);
+  }
+  if (hit.trap && !hit.solid && Math.abs(t.speed) > 0.05) {
+    const v = t.speed, h = hit.trap;
+    t.x = before.x; t.z = before.z; t.heading = before.heading;
+    t.speed = 0; t.driveV = 0; t.yawRate = 0;
+    // Which side met it: the trap's centre across the hull (+ is right).
+    const a = t.heading * D, across = (h.x - t.x) * Math.cos(a) + (h.z - t.z) * Math.sin(a);
+    const right = across > 0;
+    const already = right ? t.brokenRight : t.brokenLeft;
+    if (right) t.brokenRight = true; else t.brokenLeft = true;
+    hull.pitchV -= Math.sign(v) * Math.min(40, 7 * Math.abs(v));
+    hull.rollV += (right ? -1 : 1) * Math.min(20, 4 * Math.abs(v));
+    // The trap stays where it is, but the same one does not break a second track.
+    h.hit = true;
+    if (!already) {
+      const both = t.brokenLeft && t.brokenRight;
+      showToast(both ? `Both tracks broken: the tank cannot move. Menu, Driver training to start again.`
+        : `${right ? 'Right' : 'Left'} track broken on a ${h.name}. The ${right ? 'left' : 'right'} track still drives: the tank can only pivot.`, 8000);
+    }
+    return;
+  }
+  if (!hit.solid) return;
+  const v = t.speed;
+  t.x = before.x; t.z = before.z; t.heading = before.heading;
+  t.speed = 0; t.driveV = 0;
+  t.yawRate = 0;
+  const stall = engine.running && !game.driver.clutch && game.driver.gear !== 'N';
+  if (stall) { engine.running = false; engine.omega = 0; }
+  const mph = Math.abs(v) * 2.237;
+  if (Math.abs(v) > CRASH_SPEED) {
+    // Thrown forward (or back) on the suspension: the nose dives into the wall and the hull rocks back.
+    hull.pitchV -= Math.sign(v) * Math.min(60, 9 * Math.abs(v));
+    hull.heaveV -= Math.min(0.6, 0.08 * Math.abs(v));
+    showToast(`CRASH into the ${hit.solid.name} at ${mph.toFixed(0)} mph.${stall ? ' Engine stalled.' : ''}`, 5000);
+  } else if (Math.abs(v) > 0.05) {
+    showToast(`Bumped the ${hit.solid.name}.${stall ? ' Engine stalled.' : ''}`);
+  }
 }
 
 function updateDriverControls() {
@@ -649,6 +786,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   countFps(now - last);
   last = now;
+  if (paused()) { requestAnimationFrame(frame); return; }
   updateTurret(dt);
   updateDrive(dt);
   applyTank(game.tank);
@@ -688,6 +826,9 @@ function frame(now) {
   updateHud();
   requestAnimationFrame(frame);
 }
+
+// Testing hook: with ?dev in the address, the console can reach the game state.
+if (new URLSearchParams(location.search).has('dev')) Object.assign(window, {dev:{game, engine:() => engine, hull, loader, startScenario}});
 
 layout();
 renderWeapon();
