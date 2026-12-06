@@ -34,6 +34,13 @@ body[data-station=outside]{background:#b4c2c0}
 #stList button.on{border-color:var(--amber);color:var(--amber)}
 #stList button:disabled{opacity:.4;cursor:default}
 #stList small{display:block;color:var(--dim);font-size:13px;margin-top:2px}
+/* Main menu: opened from the station picker; the game is paused while it is up. */
+#stPop .x+.x{margin-right:8px}
+#menuPop .card{min-width:min(320px,90vw)}
+#menuPop .sub{color:var(--dim);margin:-4px 0 12px}
+.menuList{display:flex;flex-direction:column;gap:8px}
+.menuList button{min-height:52px;border-radius:10px;border:1px solid rgba(230,235,210,.25);background:rgba(255,255,255,.04);color:var(--ink);font:600 19px/1.1 "Saira Condensed",sans-serif;cursor:pointer}
+.menuList button:first-child{border-color:var(--amber);color:var(--amber)}
 #helpBtn{min-width:36px;min-height:36px;border-radius:50%;border:1px solid rgba(230,235,210,.35);background:var(--panel);color:var(--ink);font:700 18px/1 "Saira Condensed",sans-serif;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 #frame{position:fixed;pointer-events:none;border-radius:4px;box-shadow:0 0 0 10px #22251a,0 0 0 12px #0a0b07,0 10px 40px 14px rgba(0,0,0,.7),inset 0 0 26px 8px rgba(0,0,0,.6);background:linear-gradient(180deg,rgba(70,110,90,.10),rgba(20,50,40,.22))}
@@ -242,7 +249,12 @@ body[data-map] .compass{display:none!important}
 </div>
 <div id="toast" role="status"></div>
 <div id="stPop" class="pop" hidden>
-  <div class="card"><button class="x" data-close>Close</button><h2>Crew station</h2><div id="stList"></div></div>
+  <div class="card"><button class="x" data-close>Close</button><button class="x" id="menuBtn">Menu</button><h2>Crew station</h2><div id="stList"></div></div>
+</div>
+<div id="menuPop" class="pop" hidden>
+  <div class="card"><h2>Sherman crew</h2><p class="sub">Paused</p>
+    <div class="menuList"><button id="menuResume" data-close>Resume</button><button id="menuHelp">Crew manual</button></div>
+  </div>
 </div>
 <div id="helpPop" class="pop" hidden>
   <div class="card">
@@ -263,7 +275,7 @@ body[data-map] .compass{display:none!important}
     </ul>
     <h3>Screen</h3>
     <ul>
-      <li>Tap the tank icon (top left) to change crew station. Double-tap it for fullscreen: the sights grow as big as the screen allows and the controls float over them, half see-through. Double-tap again to go back.</li>
+      <li>Tap the tank icon (top left) to change crew station. Menu, in that box, opens the main menu and pauses the game. Double-tap it for fullscreen: the sights grow as big as the screen allows and the controls float over them, half see-through. Double-tap again to go back.</li>
     </ul>
     <h3>Commander</h3>
     <ul>

@@ -256,6 +256,11 @@ $('orient').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' || e.key === ' ') openStations();
   if (e.key === 'f') setFull(!full);
 });
+/* Main menu: reached from the station picker. The game stands still while it is open. */
+$('menuBtn').addEventListener('click', () => { popup('stPop', false); popup('menuPop', true); });
+$('menuHelp').addEventListener('click', () => { popup('menuPop', false); popup('helpPop', true); });
+/** True while the main menu is up: the simulation does not advance. */
+function paused() { return !$('menuPop').hidden; }
 $('stList').addEventListener('click', (e) => {
   const b = /** @type {HTMLElement} */ (e.target).closest('button');
   if (!b) return;
@@ -649,6 +654,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   countFps(now - last);
   last = now;
+  if (paused()) { requestAnimationFrame(frame); return; }
   updateTurret(dt);
   updateDrive(dt);
   applyTank(game.tank);
