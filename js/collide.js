@@ -61,7 +61,7 @@ export function touching(t, obstacles) {
   /** @type {Obstacle[]} */
   const crushed = [];
   for (const o of obstacles) {
-    if (o.kind === 'none' || (o.kind === 'crush' && o.hit)) continue;
+    if (o.kind === 'none' || o.hit) continue; // a flattened post, or a trap that has already done its damage
     if (!overlap(box, o)) continue;
     if (o.kind === 'solid') solid = solid || o;
     else if (o.kind === 'trap') trap = trap || o;

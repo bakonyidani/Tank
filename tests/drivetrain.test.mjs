@@ -74,3 +74,38 @@ test('fuel goes down while running, not while off', () => {
   drive(off, input(), 0, 10);
   assert.equal(off.fuel, f1);
 });
+
+// Slopes. grade is the sine of the slope; a percent grade p is sin(atan(p)).
+const slope = (p) => Math.sin(Math.atan(p));
+
+test('rolls down a slope in neutral and speeds up; the brakes hold it', () => {
+  const e = started();
+  const r = drive(e, input({grade:-slope(0.2)}), 0, 5);
+  assert.ok(r.v > 4, `${r.v}`);
+  const held = drive(e, input({grade:-slope(0.2), brake:1}), 0, 5);
+  assert.equal(held.v, 0);
+});
+
+test('climbs 55 % in 1st, not in 3rd', () => {
+  const e = started();
+  const up = drive(e, input({gear:'1', throttle:1, grade:slope(0.55)}), 0, 8);
+  assert.ok(up.v > 0.3, `1st: ${up.v}`);
+  assert.ok(!up.events.includes('stall'));
+  const e3 = started();
+  const r3 = drive(e3, input({gear:'3', throttle:1, grade:slope(0.55)}), 2, 6);
+  assert.ok(r3.v <= 0.05 || r3.events.includes('stall'), `3rd: ${r3.v}`);
+});
+
+test('engine braking holds the speed down a hill in 2nd', () => {
+  const coast = drive(started(), input({grade:-slope(0.15)}), 2, 15).v;
+  const e = started();
+  const geared = drive(e, input({gear:'2', grade:-slope(0.15)}), 2, 15).v;
+  assert.ok(geared < coast / 2, `in 2nd ${geared}, coasting ${coast}`);
+});
+
+test('grade table: steeper in lower gears, about 60 % in 1st', async () => {
+  const {gradeTable} = await import('../js/drivetrain.js');
+  const t = gradeTable();
+  assert.ok(t['1'].grade > 0.55 && t['1'].grade < 0.66, `${t['1'].grade}`);
+  for (const [a, b] of [['1', '2'], ['2', '3'], ['3', '4'], ['4', '5']]) assert.ok(t[a].grade > t[b].grade);
+});

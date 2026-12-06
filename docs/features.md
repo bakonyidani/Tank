@@ -59,7 +59,11 @@ Single-player prototype of a WW2 **M4 Sherman (75)** crew. One tank, five views:
 - Firing range: the test field above, starting at the commander.
 - Driver training (first cut): a straight 10 m dirt track 420 m north, marker posts every 20 m both sides, four buildings beside it and a barn across the end. Starts at the driver, engine off, in N.
 - Collisions (training): the tank's footprint (5.91 × 2.62 m) against boxes. Kinds: none / crush / solid / trap. Posts fold under the tracks. Buildings are solid: the tank stops dead, cannot knock them down; above 1 m/s it is a crash (hull pitches hard), and the engine stalls unless the clutch is in.
-- Czech hedgehogs (15: ten on the track, alternating sides, five beside it). Touching one while moving breaks a track: the tank stops and cannot move until the scenario restarts.
+- Czech hedgehogs (14: nine on the track, alternating sides, five beside it). Touching one while moving breaks the track on that side (no stall); the other track still drives and the hull pivots about the broken one (centre at half the good track's speed, yaw = v / 2.11 m). Both broken: immobile until the scenario restarts.
+- Hills (js/terrain.js): three sine humps across the track, 12 %, 30 % and 55 % steepest grade, yellow grade boards at the foot. The track, posts, buildings and traps follow the ground; the hull sits on it, pitched and rolled from four sample points, with the suspension motion on top.
+- Slopes in the drivetrain: gravity along the hull, track grip 0.65 g (caps climbing near the M4's rated 60 %), engine braking through the gears. Steady-climb table (drivetrain.js gradeTable): 1st 61 %, 2nd 35 %, 3rd 17 %, 4th 8 %, 5th 3 %.
+- Shots stop where their path meets the hills; the guns fire along the tilted hull.
+- Not yet on slopes: HE craters (bursts on hills leave none), the commander's map does not show the course.
 - Sherman M4A3 (75) cross-country limits, for the coming course features: trench 2.30 m (90 in), vertical step 0.61 m (24 in), 60% grade, fording 0.91 m (36 in), ground clearance 0.43 m.
 
 ## Not built yet / ideas

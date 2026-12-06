@@ -1,29 +1,45 @@
 // Driver training course, first cut: a straight dirt track running north from the start, marked with
 // posts both sides, a few buildings beside it and a barn across the far end to stop at (or crash into).
 // Czech hedgehogs (steel anti-tank obstacles) stand on and around the track: steer round them.
+// Three hills cross the track, each steeper than the last, with a board at the foot giving its grade.
+// Everything stands on the ground height from terrain.js.
 // Builds the Three.js meshes and the matching collision boxes (see collide.js).
 import * as THREE from 'three';
 import {grime, groundDetail} from './textures.js';
 import {shadowBlob} from './world.js';
+import {createTerrain, heightAt, lengthFor, maxGrade} from './terrain.js';
 
 /** @typedef {import('./collide.js').Obstacle} Obstacle */
 
 /** Where the tank starts: on the track's south end, facing up it (north). */
 export const TRAINING_START = {x:0, z:0, heading:0};
 
-/** Track: a straight 10 m wide strip from just behind the start to 420 m north. */
-const TRACK = {width:10, south:15, north:-420, postEvery:20};
+/** Track: a straight 10 m wide strip from just behind the start to 620 m north. */
+const TRACK = {width:10, south:15, north:-620, postEvery:20};
+
+/**
+ * Hills across the track, by steepest grade: 12 % wants 3rd or lower, 30 % 2nd, 55 % 1st (see gradeTable in drivetrain.js).
+ * @type {import('./terrain.js').Hill[]}
+ */
+const HILLS = [
+  {z:-150, height:4, length:lengthFor(4, 0.12), halfWidth:45, fade:40},
+  {z:-300, height:7, length:lengthFor(7, 0.30), halfWidth:45, fade:40},
+  {z:-460, height:8, length:lengthFor(8, 0.55), halfWidth:45, fade:40}
+];
+/** Ground of the training area. */
+export const TRAINING_TERRAIN = createTerrain(HILLS);
+const ground = (/** @type {number} */ x, /** @type {number} */ z) => heightAt(TRAINING_TERRAIN, x, z);
 
 /**
  * Buildings beside the track and the barn across its end. w across, l along the building's own heading.
  * @type {{x:number, z:number, w:number, l:number, h:number, heading:number, name:string}[]}
  */
 const BUILDINGS = [
-  {x:-16, z:-90, w:8, l:8, h:5, heading:0, name:'house'},
-  {x:19, z:-170, w:10, l:16, h:6, heading:0, name:'barn'},
-  {x:-15, z:-250, w:8, l:9, h:5, heading:20, name:'house'},
-  {x:13, z:-320, w:7, l:7, h:4.5, heading:-10, name:'house'},
-  {x:0, z:-445, w:10, l:26, h:7, heading:90, name:'barn'}
+  {x:-16, z:-70, w:8, l:8, h:5, heading:0, name:'house'},
+  {x:19, z:-235, w:10, l:16, h:6, heading:0, name:'barn'},
+  {x:-15, z:-395, w:8, l:9, h:5, heading:20, name:'house'},
+  {x:13, z:-540, w:7, l:7, h:4.5, heading:-10, name:'house'},
+  {x:0, z:-645, w:10, l:26, h:7, heading:90, name:'barn'}
 ];
 
 /**
@@ -33,11 +49,11 @@ const BUILDINGS = [
  * @type {{x:number, z:number, turn:number}[]}
  */
 const HEDGEHOGS = [
-  {x:-2.5, z:-45, turn:10}, {x:2.5, z:-80, turn:40}, {x:-1.5, z:-115, turn:75},
-  {x:3, z:-150, turn:20}, {x:-3, z:-185, turn:55}, {x:0.5, z:-220, turn:5},
-  {x:-2.5, z:-260, turn:35}, {x:2, z:-295, turn:65}, {x:-1, z:-335, turn:15},
-  {x:2.5, z:-370, turn:50},
-  {x:-11, z:-30, turn:25}, {x:12, z:-60, turn:70}, {x:-9, z:-200, turn:45}, {x:10, z:-240, turn:5}, {x:-10, z:-390, turn:30}
+  {x:-2.5, z:-45, turn:10}, {x:2.5, z:-78, turn:40},
+  {x:3, z:-220, turn:20}, {x:-2.5, z:-250, turn:55},
+  {x:2, z:-360, turn:65}, {x:-1.5, z:-395, turn:15},
+  {x:2.5, z:-510, turn:50}, {x:-2.5, z:-545, turn:35}, {x:1, z:-585, turn:5},
+  {x:-11, z:-30, turn:25}, {x:12, z:-60, turn:70}, {x:-9, z:-230, turn:45}, {x:10, z:-380, turn:5}, {x:-10, z:-560, turn:30}
 ];
 /** Girder length (m): standing on three ends, the hedgehog is L/√3 tall. */
 const HOG_BEAM = 2.6;
@@ -70,16 +86,60 @@ function buildHedgehog(turn) {
   return g;
 }
 
-/** Dirt track: same grain as the field, worn brown, drawn just above the ground. */
+/** A ground-hugging sheet: a plane with every vertex lifted to the ground height (plus a little). */
+function drape(/** @type {THREE.PlaneGeometry} */ geo, /** @type {number} */ cx, /** @type {number} */ cz, /** @type {number} */ lift) {
+  geo.rotateX(-Math.PI / 2).translate(cx, 0, cz);
+  const pos = geo.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) pos.setY(i, ground(pos.getX(i), pos.getZ(i)) + lift);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Dirt track: same grain as the field, worn brown, following the ground. */
 function buildTrack() {
   const len = TRACK.south - TRACK.north;
   const tex = groundDetail();
   tex.repeat.set(TRACK.width / 6, len / 6);
   const mat = new THREE.MeshLambertMaterial({color:0x8b7353, map:tex, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2});
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(TRACK.width, len).rotateX(-Math.PI / 2), mat);
-  m.position.set(0, 0.01, (TRACK.south + TRACK.north) / 2);
-  return m;
+  return new THREE.Mesh(drape(new THREE.PlaneGeometry(TRACK.width, len, 2, Math.ceil(len / 2)), 0, (TRACK.south + TRACK.north) / 2, 0.02), mat);
 }
+
+/** The hills: grass sheets over the flat field, 2 m mesh along the track, 4 m across. */
+function buildHills() {
+  const g = new THREE.Group();
+  for (const h of HILLS) {
+    const w = 2 * (h.halfWidth + h.fade);
+    const tex = groundDetail();
+    tex.repeat.set(w / 6, h.length / 6);
+    const mat = new THREE.MeshLambertMaterial({color:0x74814b, map:tex}) // about the field's own shade;
+    g.add(new THREE.Mesh(drape(new THREE.PlaneGeometry(w, h.length, Math.ceil(w / 4), Math.ceil(h.length / 2)), 0, h.z, 0), mat));
+  }
+  return g;
+}
+
+/** Board at the foot of a hill with its grade, on a post, facing the way in (south). @param {number} grade fraction */
+function gradeBoard(grade) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d'));
+  g.fillStyle = '#f2d23c'; g.fillRect(0, 0, 256, 128);
+  g.strokeStyle = '#111'; g.lineWidth = 10; g.strokeRect(5, 5, 246, 118);
+  g.fillStyle = '#111'; g.font = 'bold 84px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(`${Math.round(grade * 100)} %`, 128, 70);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const b = new THREE.Group();
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.4, 0.12), MAT.post);
+  post.position.y = 1.2;
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8), new THREE.MeshBasicMaterial({map:tex}));
+  board.position.set(0, 2.4, 0.07);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8), MAT.steel);
+  back.position.set(0, 2.4, 0.06);
+  back.rotation.y = Math.PI;
+  b.add(post, board, back);
+  return b;
+}
+
 
 /** A building: walls and a pitched roof along its length. @param {typeof BUILDINGS[number]} b */
 function buildBuilding(b) {
@@ -93,7 +153,7 @@ function buildBuilding(b) {
   roof.position.set(0, b.h, -b.l / 2 - 0.4);
   g.add(roof);
   g.add(shadowBlob(b.w + 4, b.l + 4));
-  g.position.set(b.x, 0, b.z);
+  g.position.set(b.x, ground(b.x, b.z), b.z);
   g.rotation.y = -b.heading * D;
   return g;
 }
@@ -121,11 +181,16 @@ export function buildTrainingCourse() {
   const obstacles = [];
   /** @type {Map<Obstacle, THREE.Object3D>} */
   const meshes = new Map();
-  group.add(buildTrack());
+  group.add(buildTrack(), buildHills());
+  for (const h of HILLS) {
+    const b = gradeBoard(maxGrade(h));
+    b.position.set(TRACK.width / 2 + 2, 0, h.z + h.length / 2 + 4);
+    group.add(b);
+  }
   for (let z = TRACK.south - 5; z >= TRACK.north; z -= TRACK.postEvery) {
     for (const side of [-1, 1]) {
       const p = buildPost();
-      p.position.set(side * (TRACK.width / 2 + 0.6), 0, z);
+      p.position.set(side * (TRACK.width / 2 + 0.6), ground(side * (TRACK.width / 2 + 0.6), z), z);
       group.add(p);
       /** @type {Obstacle} */
       const o = {kind:'crush', name:'marker post', x:p.position.x, z, hw:0.1, hl:0.1, heading:0};
@@ -135,7 +200,7 @@ export function buildTrainingCourse() {
   }
   for (const h of HEDGEHOGS) {
     const m = buildHedgehog(h.turn);
-    m.position.set(h.x, 0, h.z);
+    m.position.set(h.x, ground(h.x, h.z), h.z);
     group.add(m);
     // The girder ends spread about 1.06 m from the centre; the box covers the steel the tracks would meet.
     obstacles.push({kind:'trap', name:'tank trap', x:h.x, z:h.z, hw:0.9, hl:0.9, heading:h.turn});

@@ -33,8 +33,9 @@ const ray = new THREE.Ray(), a = new THREE.Vector3(), b = new THREE.Vector3(), d
  * @param {THREE.Scene} scene
  * @param {import('./world.js').Target[]} targets  may be swapped in place (scenarios); spheres are rebuilt when it changes
  * @param {(hit:Impact) => void} onImpact
+ * @param {(x:number, z:number) => number} [groundAt]  ground height (hills); the y = 0 plane is always the floor
  */
-export function createShots(scene, targets, onImpact) {
+export function createShots(scene, targets, onImpact, groundAt = () => 0) {
   const S = new Float64Array(CAP * SHOT_STRIDE); // x y z, vx vy vz, t
   const left = new Float64Array(CAP);            // time not yet stepped, s
   const fromX = new Float64Array(CAP), fromZ = new Float64Array(CAP); // muzzle, for the range
@@ -151,6 +152,15 @@ export function createShots(scene, targets, onImpact) {
         const x0 = S[o], y0 = S[o + 1], z0 = S[o + 2], vx0 = S[o + 3], vy0 = S[o + 4], vz0 = S[o + 5], t0 = S[o + 6];
         up = advance(r, S, o, SHOT_DT);
         left[i] -= SHOT_DT;
+        // Into a hill: back up to where the path crossed the ground, between the two ends of the step.
+        const g1 = up ? groundAt(S[o], S[o + 2]) : 0;
+        if (up && S[o + 1] < g1) {
+          const d0 = y0 - groundAt(x0, z0), d1 = S[o + 1] - g1, k = d0 > 0 ? d0 / (d0 - d1) : 0;
+          S[o] = x0 + (S[o] - x0) * k; S[o + 1] = y0 + (S[o + 1] - y0) * k; S[o + 2] = z0 + (S[o + 2] - z0) * k;
+          S[o + 3] = vx0 + (S[o + 3] - vx0) * k; S[o + 4] = vy0 + (S[o + 4] - vy0) * k; S[o + 5] = vz0 + (S[o + 5] - vz0) * k;
+          S[o + 6] = t0 + (S[o + 6] - t0) * k;
+          up = false;
+        }
         if (sphereN > 0) firstHit(x0, y0, z0, S[o], S[o + 1], S[o + 2]);
         if (sphereN > 0 && hitIndex >= 0) {
           // Hit a target before (or instead of) the ground: back up to the point of contact.
