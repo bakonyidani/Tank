@@ -14,6 +14,7 @@ import {ROUNDS, MG_ROUNDS} from './ballistics.js';
 import {createLoader, orderLoad, stepLoader, safetyOn, fireBreech} from './loader.js';
 import {createMg, stepMg} from './mg.js';
 import {createMap} from './map.js';
+import {createCompass, setCompass} from './compass.js';
 import {createShots} from './shots.js';
 import {createFx} from './fx.js';
 import {createHullMotion, stepHull, recoil} from './hullmotion.js';
@@ -76,7 +77,7 @@ const game = {
   tank:{x:0, z:0, heading:0, yawRate:0, turretDeg:0, gunDeg:0, traverseRate:0, elevateRate:0, speed:0},
   commander:{block:0},
   gunner:{weapon:'main', sight:'periscope'},
-  driver:{gear:'N', throttle:0, clutch:false, leftBrake:0, rightBrake:0, fuel:0.85, starter:false, running:false, rpm:0, speed:0},
+  driver:{gear:'N', throttle:0, clutch:false, leftBrake:0, rightBrake:0, fuel:0.85, starter:false, running:false, rpm:0, speed:0, odo:0},
   bowGunner:{trav:0, elev:0, firing:false, reloading:false, flash:0}
 };
 
@@ -192,7 +193,9 @@ function layout() {
   place($('gTele'), rects.tele);
   // The block now sits high, so keep the ‹ › buttons below the orientation icon.
   const orientBottom = $('orient').getBoundingClientRect().bottom;
-  const mid = Math.max(rects.block.y + rects.block.h / 2, orientBottom + 46) + 'px';
+  // The right one also clears the compass under the help button.
+  const compassBottom = $('cCompass').getBoundingClientRect().bottom + 56; // the buttons are centred on mid
+  const mid = Math.max(rects.block.y + rects.block.h / 2, orientBottom + 46, compassBottom) + 'px';
   Object.assign($('prev').style, {left:Math.max(8, rects.block.x - 74) + 'px', top:mid});
   Object.assign($('next').style, {left:Math.min(W - 64, rects.block.x + rects.block.w + 18) + 'px', top:mid, right:'auto'});
   orbitCam.aspect = W / H;
@@ -282,6 +285,8 @@ function stepBlock(step) {
   f.classList.add('blink');
 }
 /* Map: the commander puts his head down from the cupola to the map board. */
+const cComp = createCompass($('cCompass'), 'Hull compass');
+const dComp = createCompass($('dCompass'), 'Hull compass');
 const map = createMap(/** @type {HTMLCanvasElement} */ ($('map')), world.map, () => game.tank);
 let mapOpen = false;
 /** @param {boolean} on */
@@ -522,6 +527,7 @@ function updateDrive(dt) {
   dv.rpm = rpmOf(engine);
   dv.speed = t.speed;
   dv.fuel = engine.fuel;
+  dv.odo += Math.abs(t.speed) * dt / 1609.34; // miles, like the M4's speedometer
   if (r.event === 'stall') showToast('Engine stalled. Shift to N and hold START.');
   if (r.event === 'start') showToast('Engine running');
   if (r.event === 'empty') showToast('Out of fuel');
@@ -589,6 +595,11 @@ function updateHud() {
   $('travRate').textContent = locked ? 'Locked: loading' : rate || 'Traverse';
   updateLoadHud();
   $('elevRate').textContent = fmtEl(t.gunDeg);
+  // Hull compass; the commander's card also marks where his current vision block looks.
+  if (st === 'driver') setCompass(dComp, t.heading);
+  if (st === 'commander') setCompass(cComp, t.heading, t.heading + t.turretDeg + c.block * 60);
+  const odo = game.driver.odo.toFixed(1).padStart(6, '0');
+  if (st === 'driver' && $('odo').textContent !== odo) $('odo').textContent = odo;
 }
 
 /* ---------- render ---------- */

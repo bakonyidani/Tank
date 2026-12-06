@@ -179,6 +179,44 @@ export function createMap(canvas, data, getTank) {
     g.beginPath(); g.moveTo(nx, ny - 18); g.lineTo(nx + 7, ny + 8); g.lineTo(nx, ny + 3); g.closePath(); g.fill();
     g.beginPath(); g.moveTo(nx, ny - 18); g.lineTo(nx - 7, ny + 8); g.lineTo(nx, ny + 3); g.closePath(); g.stroke();
     g.font = `700 13px ${FONT}`; g.fillText('N', nx, ny + 22);
+    rose();
+  }
+
+  /** Compass rose, bottom left of the sheet: north is straight up, degrees clockwise, like the vehicle compass. */
+  function rose() {
+    const H = canvas.clientHeight, r = 46;
+    const cx = 18 + r, cy = H - 18 - r;
+    g.fillStyle = 'rgba(239,231,207,.9)'; g.strokeStyle = INK; g.lineWidth = 1.2;
+    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.beginPath(); g.arc(cx, cy, r - 13, 0, Math.PI * 2); g.lineWidth = 0.6; g.stroke();
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (let d = 0; d < 360; d += 10) {
+      const a = d * Math.PI / 180, sx = Math.sin(a), sy = -Math.cos(a);
+      const r2 = d % 30 === 0 ? r - 7 : r - 4;
+      g.lineWidth = d % 30 === 0 ? 1.2 : 0.6;
+      g.beginPath(); g.moveTo(cx + sx * r, cy + sy * r); g.lineTo(cx + sx * r2, cy + sy * r2); g.stroke();
+      if (d % 30 === 0 && d % 90 !== 0) {
+        g.fillStyle = INK; g.font = `500 8px ${FONT}`;
+        g.fillText(String(d), cx + sx * (r - 13), cy + sy * (r - 13));
+      }
+    }
+    // Four-point star; the north point is solid red, the rest half filled like a printed rose.
+    for (let q = 0; q < 4; q++) {
+      const a = q * Math.PI / 2, len = r - 20, w = 5;
+      const tip = [Math.sin(a) * len, -Math.cos(a) * len];
+      const left = [Math.sin(a - Math.PI / 2) * w, -Math.cos(a - Math.PI / 2) * w];
+      g.fillStyle = q === 0 ? '#c8241c' : INK;
+      g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + tip[0], cy + tip[1]); g.lineTo(cx + left[0], cy + left[1]); g.closePath(); g.fill();
+      g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + tip[0], cy + tip[1]); g.lineTo(cx - left[0], cy - left[1]); g.closePath();
+      g.strokeStyle = q === 0 ? '#c8241c' : INK; g.lineWidth = 1; g.stroke();
+    }
+    g.fillStyle = INK; g.font = `700 11px ${FONT}`;
+    const lab = /** @type {[string, number, number][]} */ ([['N', 0, -1], ['E', 1, 0], ['S', 0, 1], ['W', -1, 0]]);
+    for (const [t, x, y] of lab) {
+      g.fillStyle = t === 'N' ? '#c8241c' : INK;
+      g.fillText(t, cx + x * (r - 13), cy + y * (r - 13));
+    }
+    g.textBaseline = 'alphabetic';
   }
 
   function draw() {

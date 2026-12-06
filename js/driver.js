@@ -18,6 +18,7 @@ import {createDial, setDial} from './gauges.js';
  * @property {boolean} running  engine running (from the drivetrain)
  * @property {number} rpm       from the drivetrain
  * @property {number} speed     m/s, from the drivetrain
+ * @property {number} odo       odometer, miles
  */
 
 /** Gate geometry in SVG units. M4 pattern: 1 2 4 across the top, R 3 5 across the bottom, a wide neutral band between. */
@@ -134,6 +135,7 @@ export function createDriverControls(d, toast) {
 
   /* ----- gauges ----- */
   const speedo = createDial($('speedo'), {max:30, major:10, minor:2, label:'Speedometer', unit:'MPH'});
+  $('speedo').insertAdjacentHTML('beforeend', '<div id="odo" class="odo">0000.0</div>'); // mileage counter, tenths
   const tacho = createDial($('tacho'), {max:3000, major:500, minor:100, label:'Rev counter', unit:'RPM ×100', red:2600, scale:100});
   const fuel = createDial($('fuel'), {max:4, major:2, minor:1, label:'Fuel', unit:'FUEL', labels:['E', '½', 'F'], redBelow:1});
 

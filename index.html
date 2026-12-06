@@ -109,7 +109,8 @@ body[data-sight=periscope] .tele,body[data-sight=telescope] .peri{display:none!i
 #gateTip{position:fixed;right:calc(max(12px,env(safe-area-inset-right)) + 74px + min(20vh,85px) - 28px);bottom:calc(max(8px,env(safe-area-inset-bottom)) + min(30vh,128px) + 8px);width:56px;height:56px;border-radius:12px;background:var(--amber);color:#15170f;font:700 34px/56px "Saira Condensed",sans-serif;text-align:center;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.5)}
 #gateTip[hidden]{display:none}
 #dGate .lbl.on{fill:var(--amber)}
-#gFire{width:58px;height:58px;border-radius:50%;border:2px solid #f0d6c8;background:radial-gradient(circle at 40% 35%,#c4422f,#7a1f14);color:#fff;font:700 14px/1 "Saira Condensed",sans-serif;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.5)}
+/* FIRE under the left thumb, just inboard of the elevation handle. */
+#gFire{position:fixed;left:calc(max(14px,env(safe-area-inset-left)) + 72px);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 10px);z-index:2;width:58px;height:58px;border-radius:50%;border:2px solid #f0d6c8;background:radial-gradient(circle at 40% 35%,#c4422f,#7a1f14);color:#fff;font:700 14px/1 "Saira Condensed",sans-serif;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.5)}
 #gFire:active{transform:scale(.95)}
 #toast{position:fixed;left:50%;max-width:86vw;text-align:center;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 70px);transform:translateX(-50%);background:var(--panel);padding:6px 12px;border-radius:9px;font-size:15px;opacity:0;transition:opacity .25s;pointer-events:none}
 #toast.show{opacity:1}
@@ -132,8 +133,8 @@ body[data-station=bowGunner]{background:#14160e}
 body[data-full]:not([data-station=outside]){background:#000!important}
 body[data-full] #gScope,body[data-full] #gTele{background:radial-gradient(closest-side,transparent 94%,rgba(0,0,0,.9) 96%,#2e3223 97.5%,#454a35 98.6%,#000 100%)}
 body[data-full] #frame,body[data-full] #gWin,body[data-full] #dWin,body[data-full] #bWin{box-shadow:0 0 0 3px #22251a,inset 0 0 22px 6px rgba(0,0,0,.55)}
-body[data-full] :is(.handle,.tiller,.side,#gMid,#dGauges,#dGate,#cLoad,#bAim,#orient,#helpBtn){opacity:.5;transition:opacity .15s}
-body[data-full] :is(.handle,.tiller,.side,#gMid,#dGauges,#dGate,#cLoad,#bAim,#orient,#helpBtn):active{opacity:.9}
+body[data-full] :is(.handle,.tiller,.side,#gMid,#dGauges,#dGate,#cLoad,#bAim,#orient,#helpBtn,.compass,#gFire){opacity:.5;transition:opacity .15s}
+body[data-full] :is(.handle,.tiller,.side,#gMid,#dGauges,#dGate,#cLoad,#bAim,#orient,#helpBtn,#gFire):active{opacity:.9}
 
 /* Commander's loading orders, bottom left (left thumb): round switch, LOAD, AUTO, what is left. */
 #cLoad{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));display:flex;gap:8px;align-items:flex-end}
@@ -174,6 +175,15 @@ body[data-map] :is(#frame,#prev,#next,#cLoad,#ovr,#cInfo,#orient,#helpBtn){displ
 .info[hidden]{display:none}
 #bInfo{top:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 140px)}
 
+/* Compass: top right under the help button, for the commander and the driver. */
+.compass{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 46px);width:min(24vh,88px);height:min(24vh,88px);z-index:2;pointer-events:none}
+.compass svg{width:100%;height:100%;display:block}
+.compass .cread{position:absolute;left:0;right:0;top:100%;margin-top:2px;text-align:center;font:700 13px/1 "Saira Condensed",sans-serif;color:var(--ink);text-shadow:0 1px 2px #000}
+body[data-map] .compass{display:none!important}
+/* Odometer: miles and tenths, white on black drums inside the speedometer. */
+#speedo{position:relative}
+.odo{position:absolute;left:50%;top:64%;transform:translateX(-50%);padding:0 3px;background:#050604;border:1px solid #3a3e2c;color:#e6ebd2;font:600 10px/13px "Saira Condensed",monospace;letter-spacing:.08em;pointer-events:none}
+
 #rotate{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,9,5,.92);padding:24px;text-align:center}
 #rotate[hidden]{display:none}
 #rotate h2{margin:0 0 6px;font-size:30px;line-height:1.05}
@@ -196,6 +206,8 @@ body[data-map] :is(#frame,#prev,#next,#cLoad,#ovr,#cInfo,#orient,#helpBtn){displ
 <div id="cInfo" class="info cmdr" hidden></div>
 <div id="bInfo" class="info bow" hidden></div>
 <button id="mapBtn" class="cmdr" aria-pressed="false">MAP</button>
+<div id="cCompass" class="compass cmdr"></div>
+<div id="dCompass" class="compass drv"></div>
 <div id="cLoad" class="cmdr" role="group" aria-label="Loading orders">
   <button id="cSel" class="toggle" data-pos="b" aria-label="Next round: AP or HE"><span class="lbl t">AP</span><span class="nut"></span><span class="lever"></span><span class="lbl b">HE</span></button>
   <div class="col"><button id="cLoadBtn">LOAD</button><button id="cAuto" aria-pressed="false">AUTO</button></div>
@@ -208,9 +220,9 @@ body[data-map] :is(#frame,#prev,#next,#cLoad,#ovr,#cInfo,#orient,#helpBtn){displ
 <div id="gTele" class="view gnr tele" role="button" aria-label="Switch to the periscope"></div>
 <div id="gElev" class="handle v gnr" aria-label="Gun elevation"><div class="rate" id="elevRate">+0.0°</div><div class="knob"></div></div>
 <div id="gTrav" class="handle h gnr" aria-label="Turret traverse"><div class="rate" id="travRate">Traverse</div><div class="knob"></div></div>
+<button id="gFire" class="gnr">FIRE</button>
 <div id="gMid" class="gnr">
   <button id="gWeapon" class="toggle" data-pos="t" aria-label="Weapon switch: 75 mm or coax"><span class="lbl t">75 MM</span><span class="nut"></span><span class="lever"></span><span class="lbl b">COAX</span></button>
-  <button id="gFire">FIRE</button>
   <div id="gLamp" role="img" aria-label="Loader's ready light"><span class="lamp"></span></div>
 </div>
 <div id="dWin" class="view drv" aria-hidden="true"></div>
@@ -250,7 +262,7 @@ body[data-map] :is(#frame,#prev,#next,#cLoad,#ovr,#cInfo,#orient,#helpBtn){displ
     </ul>
     <h3>Commander</h3>
     <ul>
-      <li>‹ › steps between the six cupola vision blocks.</li>
+      <li>‹ › steps between the six cupola vision blocks. The compass (top right) shows the hull heading under the red line; the amber mark is where your current block looks.</li>
       <li>MAP (top middle) swaps the vision block for the map sheet: 1,000 m grid, contours every 20 m. It does not show where you are: work that out from what you see. Drag to pan, pinch to zoom, Pencil to mark the overlay in red, Clear to wipe it. While the map is up the other controls are hidden; CUPOLA takes you back.</li>
       <li>The blade on the roof ahead of block 1 is the vane sight. Lay it on a target, and the gun points that way.</li>
       <li>The handle under your right thumb is the traverse override. It wins over the gunner, up to 24°/s.</li>
@@ -259,8 +271,8 @@ body[data-map] :is(#frame,#prev,#next,#cLoad,#ovr,#cInfo,#orient,#helpBtn){displ
     <h3>Gunner</h3>
     <ul>
       <li>Tap a sight to switch between the M4A1 periscope (unity window plus a 1.44× telescope) and the 3× M70 telescope on the gun.</li>
-      <li>Left handle: elevation, −10° to +25°. Right handle: traverse. Centre: the 75 mm / coax switch, and fire.</li>
-      <li>FIRE shoots the 75 mm. The gun starts empty: the commander has to order a load. The light next to FIRE is the loader's call: off empty, blinking amber while loading, green when a round is up. It does not say which round: the commander has to tell you. A load takes 4–5.5 s, and meanwhile the loader holds the safety, so the trigger and the power traverse are dead.</li>
+      <li>Left handle: elevation, −10° to +25°, with FIRE just inboard of it under the left thumb. Right handle: traverse. Centre: the 75 mm / coax switch and the loader's light.</li>
+      <li>FIRE shoots the 75 mm. The gun starts empty: the commander has to order a load. The light beside the switch is the loader's call: off empty, blinking amber while loading, green when a round is up. It does not say which round: the commander has to tell you. A load takes 4–5.5 s, and meanwhile the loader holds the safety, so the trigger and the power traverse are dead.</li>
       <li>Rounds fly with real drag and gravity: APC M61 at 619 m/s with a red tracer, HE M48 at 604 m/s. Range, flight time and impact speed show at the bottom.</li>
       <li>With the switch on COAX, hold FIRE for the coax .30 cal. Belts are 250 rounds, every fifth a tracer. Tap anywhere on a switch to flip it.</li>
       <li>The firing range is the half of the field in front of where you start. Targets stand at 200, 400, 600, 800, 1,000, 1,200, 1,500, 2,000 and 2,500 m, each with a range board. Every range has a tank hulk (a hard target, for AP later) and a truck (a soft target).</li>
@@ -282,7 +294,7 @@ body[data-map] :is(#frame,#prev,#next,#cLoad,#ovr,#cInfo,#orient,#helpBtn){displ
       <li>For reverse, rest on R until the ring fills (about 0.8 s), then let go.</li>
       <li>Pull one lever to turn that way. Full pull is the tightest turn the differential allows (about 9 m radius), and a turn scrubs off some speed. The tank cannot turn on the spot: no movement, no turn. In reverse the nose swings the other way. Pull both to brake.</li>
       <li>The engine starts off. Hold START (red) in N until it catches. Starting off in a high gear, or stopping in gear, stalls it. It will only crank in N.</li>
-      <li>Bottom left: speedometer (mph), rev counter, fuel and starter. Top speed is about 26 mph in 5th.</li>
+      <li>Bottom left: speedometer (mph) with a mileage counter in tenths, rev counter (tachometer), fuel and starter. Top speed is about 26 mph in 5th. Top right: the hull compass, with the heading under the red line.</li>
     </ul>
   </div>
 </div>
