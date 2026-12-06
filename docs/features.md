@@ -53,6 +53,14 @@ Single-player prototype of a WW2 **M4 Sherman (75)** crew. One tank, five views:
 
 - Procedural textures only (no image files): ground in fields with damp and dry patches, multi-scale grain to hide tiling; grime on the tank and buildings, rust on hulks, canvas on trucks, charred wrecks; soft contact shadows; exponential haze.
 
+## Main menu and scenarios
+
+- Tap the tank icon, then Menu: a full-screen main menu; the game is paused while it is up. Resume, the scenarios, the crew manual.
+- Firing range: the test field above, starting at the commander.
+- Driver training (first cut): a straight 10 m dirt track 420 m north, marker posts every 20 m both sides, four buildings beside it and a barn across the end. Starts at the driver, engine off, in N.
+- Collisions (training): the tank's footprint (5.91 × 2.62 m) against boxes. Posts fold under the tracks. Buildings are solid: the tank stops dead, cannot knock them down; above 1 m/s it is a crash (hull pitches hard), and the engine stalls unless the clutch is in.
+- Sherman M4A3 (75) cross-country limits, for the coming course features: trench 2.30 m (90 in), vertical step 0.61 m (24 in), 60% grade, fording 0.91 m (36 in), ground clearance 0.43 m.
+
 ## Not built yet / ideas
 
 Radio and interphone (SCR-508/528 discussed, parked), smoke and canister rounds, MG damage, range reset, terrain, multiplayer crew.
