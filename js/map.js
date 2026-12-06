@@ -1,7 +1,7 @@
 // Commander's map: the test field drawn like a 1944 US Army 1:25,000 sheet. Cream paper, a black
 // 1,000 m grid with two-digit easting and northing numbers, brown contours (every 20 m, index every 100 m),
-// black buildings, green tree symbols, a title block, scale bar and north arrow. Our tank is a blue arrow
-// with its turret line. Over it lies a clear acetate overlay you can mark with a red grease pencil,
+// black buildings, green tree symbols, a title block, scale bar and north arrow. The map does NOT show where
+// we are: navigation is part of the game (add ?dev to the page address to see the tank for testing). Over it lies a clear acetate overlay you can mark with a red grease pencil,
 // the way commanders drew on their maps. Drag to pan, pinch to zoom.
 
 /** @typedef {import('./world.js').MapData} MapData */
@@ -12,6 +12,8 @@ const PAPER = '#efe7cf', INK = '#1d1b17', GRID = 'rgba(29,27,23,.55)', CONTOUR =
 const FONT = '"Saira Condensed", "Arial Narrow", sans-serif';
 /** Grid numbering: the 1 km lines through our origin are 50 easting and 50 northing. */
 const GRID_ORIGIN = 50;
+/** Dev only: show our own tank on the map. */
+const SHOW_TANK = new URLSearchParams(location.search).has('dev');
 
 /**
  * @param {HTMLCanvasElement} canvas @param {MapData} data @param {() => MapTank} getTank
@@ -189,7 +191,7 @@ export function createMap(canvas, data, getTank) {
     grid();
     range();
     features();
-    tank();
+    if (SHOW_TANK) tank();
     overlay();
     margin();
   }
@@ -231,6 +233,7 @@ export function createMap(canvas, data, getTank) {
     draw, resize,
     setPencil:(on) => { pencil = on; },
     clear:() => { strokes.length = 0; },
-    centre:() => { const t = getTank(); view.x = t.x; view.z = t.z - 900; }
+    // Back to the middle of the sheet (where the start is), never to the tank: that would give away our position.
+    centre:() => { view.x = 0; view.z = -900; }
   };
 }
