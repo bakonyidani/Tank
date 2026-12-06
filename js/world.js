@@ -81,7 +81,18 @@ function buildGround() {
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   const detail = groundDetail();
   detail.repeat.set(SIZE / 6, SIZE / 6);
-  return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({map:detail, vertexColors:true}));
+  const mat = new THREE.MeshLambertMaterial({map:detail, vertexColors:true});
+  // Hide the tiling: sample the same grain three times, at different scales and turned against each
+  // other, and multiply. The pattern then only repeats where all three line up, which is kilometres away.
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+      vec2 uvA = vMapUv;
+      vec2 uvB = mat2(0.8, -0.6, 0.6, 0.8) * vMapUv * 0.37 + vec2(0.31, 0.17);
+      vec2 uvC = mat2(0.28, 0.96, -0.96, 0.28) * vMapUv * 0.061 + vec2(0.53, 0.71);
+      vec3 grain = texture2D(map, uvA).rgb * texture2D(map, uvB).rgb * texture2D(map, uvC).rgb;
+      diffuseColor.rgb *= grain * 1.12;`);
+  };
+  return new THREE.Mesh(geo, mat);
 }
 
 /**

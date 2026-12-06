@@ -112,7 +112,8 @@ body[data-sight=periscope] .tele,body[data-sight=telescope] .peri{display:none!i
 /* FIRE under the left thumb, just inboard of the elevation handle. */
 #gFire{position:fixed;left:calc(max(14px,env(safe-area-inset-left)) + 72px);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 10px);z-index:2;width:58px;height:58px;border-radius:50%;border:2px solid #f0d6c8;background:radial-gradient(circle at 40% 35%,#c4422f,#7a1f14);color:#fff;font:700 14px/1 "Saira Condensed",sans-serif;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.5)}
 #gFire:active{transform:scale(.95)}
-#toast{position:fixed;left:50%;max-width:86vw;text-align:center;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 70px);transform:translateX(-50%);background:var(--panel);padding:6px 12px;border-radius:9px;font-size:15px;opacity:0;transition:opacity .25s;pointer-events:none}
+/* Messages: top centre, just under the MAP button, clear of the sights. */
+#toast{position:fixed;left:50%;max-width:min(60vw,520px);text-align:center;top:calc(max(4px,env(safe-area-inset-top)) + 34px);transform:translateX(-50%);z-index:6;background:var(--panel);padding:4px 10px;border-radius:8px;font-size:13px;line-height:1.25;opacity:0;transition:opacity .25s;pointer-events:none}
 #toast.show{opacity:1}
 body:not([data-station=commander]) .cmdr,body:not([data-station=gunner]) .gnr,body:not([data-station=driver]) .drv,body:not([data-station=bowGunner]) .bow{display:none!important}
 /* Bow gunner: periscope like the driver's, fire button for the left thumb, aim pad for the right. */
