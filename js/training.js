@@ -152,9 +152,12 @@ function buildTrench(t, ref) {
   const w = t.x2 - t.x1, cx = (t.x1 + t.x2) / 2, cz = t.zs - t.width / 2;
   const opening = new THREE.Mesh(new THREE.PlaneGeometry(w, t.width).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
     colorWrite:false, depthWrite:false, stencilWrite:true, stencilRef:ref,
+    // Must win against the dirt track, which is itself pulled forward to sit on the field: at a distance
+    // the track's bias beat a plain 4 cm lift and the opening vanished on the road.
+    polygonOffset:true, polygonOffsetFactor:-8, polygonOffsetUnits:-32,
     stencilFunc:THREE.AlwaysStencilFunc, stencilZPass:THREE.ReplaceStencilOp
   }));
-  opening.position.set(cx, 0.04, cz);
+  opening.position.set(cx, 0.08, cz);
   opening.renderOrder = -2;
   const inside = new THREE.Mesh(new THREE.BoxGeometry(w, t.depth, t.width), new THREE.MeshLambertMaterial({
     color:0x5a4632, map:MAT.wall.map, side:THREE.BackSide, depthFunc:THREE.AlwaysDepth,
