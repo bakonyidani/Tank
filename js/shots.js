@@ -13,7 +13,26 @@ import {createShot, stepShot, SHOT_DT} from './ballistics.js';
  * @property {import('./world.js').Target|null} target  what it hit, or null for the ground
  */
 
-const ray = new THREE.Ray(), a = new THREE.Vector3(), b = new THREE.Vector3(), hitP = new THREE.Vector3();
+const ray = new THREE.Ray(), a = new THREE.Vector3(), b = new THREE.Vector3(), dir = new THREE.Vector3(), hitP = new THREE.Vector3();
+
+/**
+ * Bounding sphere of each target in world space, for a cheap first test before the exact one.
+ * Targets do not move, so this is worked out once.
+ * @type {WeakMap<import('./world.js').Target, {c:number[], r:number}>}
+ */
+const spheres = new WeakMap();
+/** @param {import('./world.js').Target} t */
+function sphereOf(t) {
+  let s = spheres.get(t);
+  if (!s) {
+    const local = t.box.getCenter(new THREE.Vector3());
+    const r = t.box.getSize(new THREE.Vector3()).length() / 2;
+    const c = local.applyMatrix4(t.group.matrixWorld);
+    s = {c:c.toArray(), r};
+    spheres.set(t, s);
+  }
+  return s;
+}
 
 /**
  * First target the segment p0 → p1 passes through, with how far along (0..1).
@@ -23,12 +42,16 @@ const ray = new THREE.Ray(), a = new THREE.Vector3(), b = new THREE.Vector3(), h
 function firstHit(targets, p0, p1) {
   /** @type {{target:import('./world.js').Target, f:number}|null} */
   let best = null;
+  const segLen = Math.hypot(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]);
   for (const t of targets) {
+    // Far from this target's sphere: the segment cannot touch it (a step is at most a few metres).
+    const s = sphereOf(t);
+    if (Math.hypot(p1[0] - s.c[0], p1[1] - s.c[1], p1[2] - s.c[2]) > s.r + segLen) continue;
     a.fromArray(p0).applyMatrix4(t.inv);
     b.fromArray(p1).applyMatrix4(t.inv);
     const len = a.distanceTo(b);
     if (len === 0) continue;
-    ray.set(a, b.clone().sub(a).divideScalar(len));
+    ray.set(a, dir.subVectors(b, a).divideScalar(len));
     if (!ray.intersectBox(t.box, hitP)) continue;
     const f = a.distanceTo(hitP) / len;
     if (f <= 1 && (!best || f < best.f)) best = {target:t, f};

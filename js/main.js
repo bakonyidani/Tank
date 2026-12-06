@@ -1,5 +1,7 @@
-// Single-player crew prototype. One Sherman, several stations that look at the same tank state.
-// Working so far: commander, gunner (sights and laying, no firing yet), driver (controls only), outside view.
+// Single-player crew prototype. One Sherman, several stations that look at the same tank state:
+// commander, gunner, driver, bow gunner and an outside view. This file wires the modules together:
+// game state, screen layout, station switching, the per-frame update order and rendering.
+// See docs/architecture.md for the map of modules.
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {buildSherman} from './sherman.js';
@@ -21,6 +23,8 @@ import {createHullMotion, stepHull, recoil} from './hullmotion.js';
 
 const D = Math.PI / 180;
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
+/** Set an element's text only when it changes: writing the same text every frame still costs the browser work. */
+const setText = (/** @type {string} */ id, /** @type {string} */ v) => { const el = $(id); if (el.textContent !== v) el.textContent = v; };
 
 /** @typedef {'commander'|'gunner'|'driver'|'bowGunner'|'outside'} StationId */
 /** @typedef {'main'|'coax'} Weapon */
@@ -49,13 +53,13 @@ const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.get
  * @property {import('./bowgunner.js').BowGunner} bowGunner
  */
 
-/** @type {{id:StationId, label:string, ready:boolean}[]} */
+/** @type {{id:StationId, label:string}[]} */
 const STATIONS = [
-  {id:'commander', label:'Commander', ready:true},
-  {id:'gunner', label:'Gunner', ready:true},
-  {id:'driver', label:'Driver', ready:true},
-  {id:'bowGunner', label:'Bow gunner', ready:true},
-  {id:'outside', label:'Outside', ready:true}
+  {id:'commander', label:'Commander'},
+  {id:'gunner', label:'Gunner'},
+  {id:'driver', label:'Driver'},
+  {id:'bowGunner', label:'Bow gunner'},
+  {id:'outside', label:'Outside'}
 ];
 
 const BLOCK_HFOV = 70;      // cupola vision block, unity. Blocks are 60° apart, so neighbours overlap ~10°.
@@ -106,8 +110,8 @@ orbit.maxPolarAngle = 88 * D;
 orbit.enabled = false;
 
 const hull = createHullMotion();
-/** Gun elevation in the turret: the gunner's setting plus the stabilizer's correction. */
-const gunInTurret = () => game.tank.gunDeg + hull.stab;
+/** Gun elevation in the turret: the gunner's setting plus the stabilizer's correction, within the mount's stops. */
+const gunInTurret = () => Math.max(GUN_LIMITS.min, Math.min(GUN_LIMITS.max, game.tank.gunDeg + hull.stab));
 
 /** @param {TankState} t */
 function applyTank(t) {
@@ -226,7 +230,7 @@ $('helpBtn').addEventListener('click', () => popup('helpPop', true));
 /** Station picker: the orientation icon opens it. */
 function openStations() {
   $('stList').innerHTML = STATIONS.map((s) =>
-    `<button data-st="${s.id}" class="${s.id === game.station ? 'on' : ''}" ${s.ready ? '' : 'disabled'}>${s.label}${s.ready ? '' : '<small>coming</small>'}</button>`).join('');
+    `<button data-st="${s.id}" class="${s.id === game.station ? 'on' : ''}">${s.label}</button>`).join('');
   popup('stPop', true);
 }
 /** @param {boolean} on */
@@ -254,7 +258,7 @@ $('orient').addEventListener('keydown', (e) => {
 });
 $('stList').addEventListener('click', (e) => {
   const b = /** @type {HTMLElement} */ (e.target).closest('button');
-  if (!b || /** @type {HTMLButtonElement} */ (b).disabled) return;
+  if (!b) return;
   setStation(/** @type {StationId} */ (b.dataset.st));
   popup('stPop', false);
 });
@@ -473,8 +477,7 @@ onFlip($('cAuto'), () => {
 $('cLoadBtn').addEventListener('click', () => { const why = orderLoad(loader); if (why) showToast(why); });
 /** Ammo counts, loader state and the gunner's ready light. */
 function updateLoadHud() {
-  const l = loader;
-  const set = (/** @type {string} */ id, /** @type {string} */ v) => { if ($(id).textContent !== v) $(id).textContent = v; };
+  const l = loader, set = setText;
   set('nAp', String(l.ammo.ap));
   set('nHe', String(l.ammo.he));
   set('nBox', String(l.boxes));
@@ -497,7 +500,7 @@ function updateLoadHud() {
   $('bInfo').hidden = !belt;
 }
 
-/* ---------- driver controls (no driving yet) ---------- */
+/* ---------- driver controls and driving ---------- */
 /** M4 controlled differential: one lever fully back turns about a fixed ~9.4 m (31 ft) radius. */
 const STEER = {minRadius:9.4, scrub:0.15, lag:0.25};
 const leftLever = createHandle($('dLeft'), 'y', 'pull');
@@ -596,15 +599,14 @@ function updateHud() {
   updateOrientation(icon, t.turretDeg, st === 'commander' ? c.block : null);
   const locked = safetyOn(loader);
   const rate = Math.abs(t.traverseRate) < 0.05 ? '' : `${Math.abs(t.traverseRate).toFixed(0)}°/s ${t.traverseRate > 0 ? '▶' : '◀'}`;
-  $('ovrRate').textContent = locked ? 'Locked: loading' : rate || 'Override';
-  $('travRate').textContent = locked ? 'Locked: loading' : rate || 'Traverse';
+  setText('ovrRate', locked ? 'Locked: loading' : rate || 'Override');
+  setText('travRate', locked ? 'Locked: loading' : rate || 'Traverse');
   updateLoadHud();
-  $('elevRate').textContent = fmtEl(t.gunDeg);
+  setText('elevRate', fmtEl(t.gunDeg));
   // Hull compass; the commander's card also marks where his current vision block looks.
   if (st === 'driver') setCompass(dComp, t.heading);
   if (st === 'commander') setCompass(cComp, t.heading, t.heading + t.turretDeg + c.block * 60);
-  const odo = game.driver.odo.toFixed(1).padStart(6, '0');
-  if (st === 'driver' && $('odo').textContent !== odo) $('odo').textContent = odo;
+  if (st === 'driver') setText('odo', game.driver.odo.toFixed(1).padStart(6, '0'));
 }
 
 /* ---------- render ---------- */

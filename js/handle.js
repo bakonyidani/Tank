@@ -56,8 +56,18 @@ function travelOf(h) {
   return Math.max(10, len / 2 - k / 2 - 4);
 }
 
-/** Draw the knob at a value (the handle's own, or a keyboard value). @param {Handle} h @param {number} v */
+/** Knob positions drawn so far; cleared on resize, when the travel in pixels changes. @type {WeakMap<Handle, number>} */
+let drawn = new WeakMap();
+window.addEventListener('resize', () => { drawn = new WeakMap(); });
+
+/**
+ * Draw the knob at a value (the handle's own, or a keyboard value). Does nothing if it is already there,
+ * so calling it every frame costs no layout work.
+ * @param {Handle} h @param {number} v
+ */
 export function drawHandle(h, v) {
+  if (drawn.get(h) === v) return;
+  drawn.set(h, v);
   const travel = travelOf(h);
   let px;
   if (h.mode === 'bi') px = h.axis === 'x' ? v * travel : -v * travel;

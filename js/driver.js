@@ -29,6 +29,8 @@ const R_HOLD_MS = 800;     // rest on R this long before letting go selects reve
 
 /** @param {number} v @param {number} a @param {number} b */
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+/** Set an element's text only when it changes. @param {string} id @param {string} v */
+const setText = (id, v) => { const el = /** @type {HTMLElement} */ (document.getElementById(id)); if (el.textContent !== v) el.textContent = v; };
 
 /**
  * @param {DriverState} d
@@ -143,9 +145,9 @@ export function createDriverControls(d, toast) {
   function update() {
     const tt = thrTravel();
     thrKnob.style.transform = `translateY(${(tt - d.throttle * 2 * tt).toFixed(1)}px)`;
-    $('thrRead').textContent = d.throttle < 0.02 ? 'Idle' : Math.round(d.throttle * 100) + '%';
+    setText('thrRead', d.throttle < 0.02 ? 'Idle' : Math.round(d.throttle * 100) + '%');
     startBtn.classList.toggle('off', !d.running);
-    $('startLbl').textContent = d.running ? 'RUN' : d.starter ? 'CRANK' : 'START';
+    setText('startLbl', d.running ? 'RUN' : d.starter ? 'CRANK' : 'START');
     drawGate();
     setDial(tacho, d.rpm);
     setDial(speedo, Math.abs(d.speed) * 2.237);

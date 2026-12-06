@@ -72,6 +72,10 @@ export function createOrientation(host) {
  * @param {number|null} block active cupola block 0..5, or null to hide the blocks
  */
 export function updateOrientation(icon, turretDeg, block) {
+  // Only touch the SVG when what it shows has changed.
+  const key = `${turretDeg.toFixed(1)},${block}`;
+  if (icon.svg.dataset.key === key) return;
+  icon.svg.dataset.key = key;
   icon.turret.setAttribute('transform', `translate(0 ${u(TURRET_Z)}) rotate(${turretDeg.toFixed(2)})`);
   icon.blocks.style.display = block == null ? 'none' : '';
   icon.wedge.style.display = block == null ? 'none' : '';

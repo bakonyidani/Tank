@@ -40,9 +40,11 @@ export function createDial(host, o) {
   return dial;
 }
 
-/** @param {Dial} d @param {number} v */
+/** Move the needle; skipped when it would not move visibly. @param {Dial} d @param {number} v */
 export function setDial(d, v) {
   const a = (START + Math.max(0, Math.min(d.max, v)) / d.max * SWEEP) * Math.PI / 180;
-  d.needle.setAttribute('x2', (Math.cos(a) * 34).toFixed(1));
-  d.needle.setAttribute('y2', (Math.sin(a) * 34).toFixed(1));
+  const x = (Math.cos(a) * 34).toFixed(1), y = (Math.sin(a) * 34).toFixed(1);
+  if (d.needle.getAttribute('x2') === x && d.needle.getAttribute('y2') === y) return;
+  d.needle.setAttribute('x2', x);
+  d.needle.setAttribute('y2', y);
 }

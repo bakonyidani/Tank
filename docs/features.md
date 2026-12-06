@@ -1,0 +1,58 @@
+# What the game does so far
+
+Single-player prototype of a WW2 **M4 Sherman (75)** crew. One tank, five views: commander, gunner, driver, bow gunner and outside. Landscape phone first; it runs inline as the Claude artifact "Sherman crew" and on GitHub Pages.
+
+## Common
+
+- **Orientation icon** (top left): tap opens the one-row station picker; double-tap toggles **fullscreen** (sights as large as possible on black, controls overlaid at 50%).
+- **?** (top right) opens help. A small **fps tag** sits left of it (for testing).
+- Messages (hits, engine, loader) appear at the **top centre**.
+
+## Commander
+
+- Six cupola vision blocks (70°, 60° apart), stepped with ‹ ›. Vane sight on the roof ahead of block 1.
+- **Traverse override** handle bottom right: wins over the gunner, up to 24°/s.
+- **Loading orders** bottom left: AP/HE switch, LOAD, AUTO (reloads the selected type after each shot while any are left), counts of AP, HE and .30 boxes, loader status. A banner shows what the loader is doing.
+- **Hull compass** top right; the amber mark shows the bearing of the current block.
+- **MAP** (top middle): 1:25,000 sheet of the test field, north up, 1 km grid, 20 m contours, firing range, compass rose, red grease pencil, pan/pinch. It does **not** show own position (navigation is gameplay); `?dev` in the address shows the tank for testing. Map mode hides the other commander controls.
+
+## Gunner
+
+- M4A1 periscope (unity 50° window) with the M38A2 1.44× telescope (9°, mil reticle with AP/HE range marks). Tap a sight to switch to the M70 3× telescope on the gun.
+- Elevation handle left (−10° to +25°, hand wheel speed), **FIRE** just inboard of it, traverse handle right (24°/s power).
+- Centre: 75 mm / COAX switch and the loader's ready light (off empty, blinking loading, green up). The gunner is **not** told which round is up.
+- 75 mm: the safety is on while loading (4–5.5 s), so trigger and power traverse are dead. Coax: hold FIRE.
+
+## Driver
+
+- Edge tillers (pull down) steer through the controlled differential: about 9.4 m minimum radius, no neutral steer, both levers brake.
+- Brass hand throttle, gear gate with 7 sticky zones (M4 pattern 1-2-4 / R-3-5, R needs a 0.8 s hold), clutch is automatic while the thumb is on the gate.
+- Engine starts off; START cranks only in N. Stalls if you pull away in a high gear or stop in gear.
+- Dials: speedometer (mph) with odometer, rev counter, fuel; hull compass top right.
+- Powertrain: Ford GAA torque curve, real gearbox ratios, 26 mph top speed in 5th.
+
+## Bow gunner
+
+- Fixed M6 periscope, no sight. One pad for the right thumb: touching it fires, dragging swings the gun (±20°, −10°/+15°); the gun stays where it is left. Aim by tracer.
+- Changes his own belts (7–9 s, pad dead meanwhile). Glow under the periscope when firing.
+
+## Ballistics and effects
+
+- Live G1 point-mass flight for every round at 1/200 s: 75 mm M61 APC and M48 HE (fitted to period data, see `ballistics.md`), .30 M2 ball and M25 tracer (every 5th) at 500 rpm. First impact on a target or the ground.
+- Range to the north: at 200 m to 2.5 km a tank hulk (hard) and a truck (soft) with a range board.
+- AP: a direct hit destroys hulk or truck, 1.5 m blast vs trucks. HE: 6 m blast vs trucks, nothing vs armour. MG: dust only.
+- Bursts, craters (kept, up to 120), burning and smoking wrecks, muzzle flashes.
+- Hull motion: recoil rocking (~3 s), squat on start/stop, bounce with speed; elevation stabilizer (60%, 0.2 s lag).
+
+## Stowage (US Army M4 (75) table)
+
+- 97 × 75 mm (we start half AP, half HE; no smoke yet), 27 boxes × 250 rounds .30 (one belt in each gun at the start).
+- The loader changes the coax belt (a 75 mm order waits); the bow gunner changes his own.
+
+## Looks
+
+- Procedural textures only (no image files): ground in fields with damp and dry patches, multi-scale grain to hide tiling; grime on the tank and buildings, rust on hulks, canvas on trucks, charred wrecks; soft contact shadows; exponential haze.
+
+## Not built yet / ideas
+
+Radio and interphone (SCR-508/528 discussed, parked), smoke and canister rounds, MG damage, range reset, terrain, multiplayer crew.

@@ -27,6 +27,8 @@ export function createMap(canvas, data, getTank) {
   /** Grease-pencil strokes, in world metres so they stay put on the map. @type {number[][][]} */
   const strokes = [];
   let dpr = 1;
+  /** Redraw only when something changed (pan, zoom, pencil, resize); the sheet is static otherwise. */
+  let dirty = true;
 
   const sx = (/** @type {number} */ x) => (x - view.x) * view.s + canvas.clientWidth / 2;
   const sy = (/** @type {number} */ z) => (z - view.z) * view.s + canvas.clientHeight / 2;
@@ -37,6 +39,7 @@ export function createMap(canvas, data, getTank) {
     dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(canvas.clientWidth * dpr);
     canvas.height = Math.round(canvas.clientHeight * dpr);
+    dirty = true;
   }
 
   function contours() {
@@ -222,6 +225,8 @@ export function createMap(canvas, data, getTank) {
   function draw() {
     const W = canvas.clientWidth, H = canvas.clientHeight;
     if (canvas.width !== Math.round(W * dpr)) resize();
+    if (!dirty && !SHOW_TANK) return; // with ?dev the tank moves, so keep drawing
+    dirty = false;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = PAPER;
     g.fillRect(0, 0, W, H);
@@ -248,6 +253,7 @@ export function createMap(canvas, data, getTank) {
   canvas.addEventListener('pointermove', (e) => {
     const p = pts.get(e.pointerId);
     if (!p) return;
+    dirty = true;
     if (pts.size === 1) {
       if (stroke) stroke.push([wx(e.offsetX), wz(e.offsetY)]);
       else { view.x -= (e.offsetX - p.x) / view.s; view.z -= (e.offsetY - p.y) / view.s; }
@@ -265,13 +271,15 @@ export function createMap(canvas, data, getTank) {
   const up = (/** @type {PointerEvent} */ e) => { pts.delete(e.pointerId); if (!pts.size) stroke = null; };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); view.s = Math.max(0.04, Math.min(1.5, view.s * Math.exp(-e.deltaY * 0.001))); }, {passive:false});
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); view.s = Math.max(0.04, Math.min(1.5, view.s * Math.exp(-e.deltaY * 0.001))); dirty = true; }, {passive:false});
+  // The web font may arrive after the first draw.
+  document.fonts?.ready.then(() => { dirty = true; });
 
   return {
     draw, resize,
     setPencil:(on) => { pencil = on; },
-    clear:() => { strokes.length = 0; },
+    clear:() => { strokes.length = 0; dirty = true; },
     // Back to the middle of the sheet (where the start is), never to the tank: that would give away our position.
-    centre:() => { view.x = 0; view.z = -900; }
+    centre:() => { view.x = 0; view.z = -900; dirty = true; }
   };
 }

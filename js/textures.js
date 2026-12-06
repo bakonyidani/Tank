@@ -2,8 +2,8 @@
 // tileable, so a small texture can repeat across a big surface without seams.
 import * as THREE from 'three';
 
-/** @param {number} seed @returns {() => number} deterministic 0..1 (mulberry32) */
-function rng(seed) {
+/** Seeded random numbers, 0..1 (mulberry32). Shared with world.js. @param {number} seed @returns {() => number} */
+export function rng(seed) {
   return () => {
     seed = seed + 0x6D2B79F5 | 0;
     let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
