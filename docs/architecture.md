@@ -35,7 +35,8 @@ Plain ES modules loaded straight by the browser. No build, no TypeScript (JSDoc 
 | `js/training.js` | Driver training course: dirt track, marker posts (crushable), buildings (solid), Czech hedgehogs (trap) and their collision boxes | Three.js |
 | `js/sherman.js` | Low-poly M4A3 (75) model, rigged turret/gun/bow MG, named mounts for every crew sight and muzzle | Three.js |
 | `js/panzer4.js` | Low-poly Panzer IV Ausf. H for NPC tanks (model only, not in the game yet): rigged turret/gun/bow MG, Schürzen toggle, mounts for commander, gunner sight, driver and muzzles. Viewer `panzer4.html` | Three.js, modelkit.js |
-| `js/modelkit.js` | Shared model helpers: profile extrusion, part placement, wheels, named mounts and their markers | Three.js |
+| `js/stug3.js` | Low-poly StuG III Ausf. G for NPC assault guns (model only): casemate gun with ±10° traverse, Schürzen toggle, mounts for commander, gunner periscope, driver, roof MG and gun muzzle. Viewer `stug3.html` | Three.js, modelkit.js |
+| `js/modelkit.js` | Shared model helpers: profile extrusion, convex lofts, tangent-wrapped track belts, decals (Balkenkreuz, turret numbers), part placement, wheels, named mounts and their markers | Three.js |
 
 ## Frame order (main.js `frame`)
 
