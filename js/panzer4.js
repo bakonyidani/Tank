@@ -87,12 +87,12 @@ const TRACK = {
   x:1.24,             // track centre: 2.88 m over the tracks, 400 mm shoes
   width:0.4,
   thick:0.06,
-  sprocket:/** @type {P2} */ ([2.6, 0.8]), sprocketR:0.3,
-  idler:/** @type {P2} */ ([-2.7, 0.72]), idlerR:0.27,
-  groundRear:-1.9, groundFront:1.9,
+  sprocket:/** @type {P2} */ ([2.52, 0.72]), sprocketR:0.35,
+  idler:/** @type {P2} */ ([-2.56, 0.7]), idlerR:0.32,
+  groundRear:-2.02, groundFront:2.02,
   wheelR:0.235,       // 470 mm road wheels
-  bogies:[-1.4, -0.47, 0.47, 1.4], pair:0.25,
-  rollers:[-1.45, -0.5, 0.45, 1.4]
+  bogies:[-1.5, -0.5, 0.5, 1.5], pair:0.26,
+  rollers:[-1.55, -0.55, 0.45, 1.45]
 };
 
 /**
@@ -146,7 +146,7 @@ function buildRunningGear(hull, side) {
   }
   for (const rf of t.rollers) add(hull, wheelGeo(0.1, 0.2, 10), M.rubber, x, topRunInner(rf) - 0.1, -rf);
   // Track guard along the full length, above the top run.
-  add(hull, new THREE.BoxGeometry(0.44, 0.02, 5.95), M.yellowDark, x, 1.2, -0.03);
+  add(hull, new THREE.BoxGeometry(0.44, 0.02, 5.95), M.yellowDark, x, 1.15, -0.03);
 }
 
 /**
@@ -221,19 +221,19 @@ export function buildPanzer4(opts = {}) {
   root.add(hull);
 
   // Lower hull between the tracks: belly, lower nose plate leaning back, shallow transmission glacis up to the driver's plate.
-  hull.add(profileSlab([[-2.72, 0.42], [2.5, 0.42], [2.74, 0.52], [2.93, 1.0], [2.0, 1.28], [-2.9, 1.22], [-2.9, 0.62]], 1.9, M.yellow));
+  hull.add(profileSlab([[-2.72, 0.42], [2.5, 0.42], [2.74, 0.52], [2.93, 1.08], [2.0, 1.42], [-2.9, 1.3], [-2.9, 0.62]], 1.9, M.yellow));
   // Final drive housings at the front corners, on the sprocket axis.
   for (const s of [-1, 1]) add(hull, wheelGeo(0.2, 0.2, 12), M.yellowSoft, s * 0.98, TRACK.sprocket[1], -TRACK.sprocket[0]);
   // Superstructure over the tracks: near-vertical 80 mm driver's plate, flat roof, short slope down at the rear.
-  hull.add(profileSlab([[-2.88, 1.2], [2.0, 1.2], [1.93, 1.76], [-2.72, 1.76], [-2.88, 1.62]], 2.6, M.yellow));
+  hull.add(profileSlab([[-2.88, 1.14], [2.0, 1.14], [1.93, 1.76], [-2.72, 1.76], [-2.88, 1.62]], 2.6, M.yellow));
   buildRunningGear(hull, -1);
   buildRunningGear(hull, 1);
 
   // Transmission access hatches and brake vents on the glacis.
-  const glacis = Math.atan2(1.28 - 1.0, 2.93 - 2.0);
+  const glacis = Math.atan2(1.42 - 1.08, 2.93 - 2.0);
   for (const s of [-1, 1]) {
-    add(hull, new THREE.BoxGeometry(0.62, 0.03, 0.5), M.yellowDark, s * 0.45, 1.155, -2.42).rotation.x = -glacis;
-    add(hull, new THREE.BoxGeometry(0.22, 0.06, 0.14), M.yellowDark, s * 0.45, 1.24, -2.12).rotation.x = -glacis;
+    add(hull, new THREE.BoxGeometry(0.62, 0.03, 0.5), M.yellowDark, s * 0.45, 1.28, -2.42).rotation.x = -glacis;
+    add(hull, new THREE.BoxGeometry(0.22, 0.06, 0.14), M.yellowDark, s * 0.45, 1.4, -2.12).rotation.x = -glacis;
   }
   // Spare track links across the nose plate.
   for (let i = 0; i < 7; i++) {
@@ -241,11 +241,11 @@ export function buildPanzer4(opts = {}) {
     l.rotation.x = -0.4; l.rotation.z = Math.PI / 2;
   }
   // Driver's visor (left) with its vision slit, and the radio operator's ball-mounted MG 34 (right).
-  add(hull, new THREE.BoxGeometry(0.34, 0.14, 0.08), M.yellowDark, -0.55, 1.55, -1.99);
-  add(hull, new THREE.BoxGeometry(0.2, 0.025, 0.01), M.glass, -0.55, 1.55, -2.035);
-  mount(hull, 'driver', -0.55, 1.55, -2.05, 0, MARK.driver, mounts, markers);
+  add(hull, new THREE.BoxGeometry(0.34, 0.14, 0.08), M.yellowDark, -0.55, 1.6, -1.98);
+  add(hull, new THREE.BoxGeometry(0.2, 0.025, 0.01), M.glass, -0.55, 1.6, -2.025);
+  mount(hull, 'driver', -0.55, 1.6, -2.04, 0, MARK.driver, mounts, markers);
   const bowMg = new THREE.Group();
-  bowMg.position.set(0.55, 1.5, -1.98);
+  bowMg.position.set(0.55, 1.6, -1.97);
   hull.add(bowMg);
   add(bowMg, new THREE.SphereGeometry(0.14, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-Math.PI / 2), M.yellowDark, 0, 0, 0);
   add(bowMg, new THREE.CylinderGeometry(0.028, 0.028, 0.3, 8).rotateX(Math.PI / 2), M.steel, 0, 0, -0.26);   // perforated jacket
@@ -253,8 +253,8 @@ export function buildPanzer4(opts = {}) {
   mount(bowMg, 'bowMgMuzzle', 0, 0, -0.5, 0, MARK.bowGunner, mounts, markers);
   // Driver's and radio operator's roof hatches, up front, and a single headlight on the left guard.
   for (const s of [-1, 1]) add(hull, new THREE.BoxGeometry(0.5, 0.04, 0.44), M.yellowDark, s * 0.62, 1.78, -1.5);
-  add(hull, new THREE.CylinderGeometry(0.08, 0.08, 0.12, 10).rotateX(Math.PI / 2), M.light, -1.12, 1.33, -2.35);
-  add(hull, new THREE.CylinderGeometry(0.09, 0.09, 0.13, 10).rotateX(Math.PI / 2), M.yellowDark, -1.12, 1.33, -2.29);
+  add(hull, new THREE.CylinderGeometry(0.08, 0.08, 0.12, 10).rotateX(Math.PI / 2), M.light, -1.12, 1.28, -2.35);
+  add(hull, new THREE.CylinderGeometry(0.09, 0.09, 0.13, 10).rotateX(Math.PI / 2), M.yellowDark, -1.12, 1.28, -2.29);
 
   // Engine deck: two big access hatches with raised air cowls, intake louvres on the sides.
   for (const s of [-1, 1]) {
