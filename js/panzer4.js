@@ -88,7 +88,7 @@ const TRACK = {
   width:0.4,
   thick:0.06,
   sprocket:/** @type {P2} */ ([2.52, 0.8]), sprocketR:0.4,
-  idler:/** @type {P2} */ ([-2.56, 0.62]), idlerR:0.37,   // sits lower than the sprocket
+  idler:/** @type {P2} */ ([-2.56, 0.7]), idlerR:0.42,   // sits lower than the sprocket
   wheelR:0.235,       // 470 mm road wheels
   bogies:[-1.5, -0.5, 0.5, 1.5], pair:0.26,
   rollers:[-1.55, -0.55, 0.45, 1.45], rollerR:0.1
@@ -309,36 +309,46 @@ export function buildPanzer4(opts = {}) {
   for (const s of [-1, 1]) add(hull, new THREE.CylinderGeometry(0.07, 0.07, 0.3, 10), M.steel, -0.6 + s * 0.16, 0.7, 2.62);
   add(hull, new THREE.BoxGeometry(0.16, 0.12, 0.16), M.yellowDark, 0, 0.55, 2.62);
 
-  // Hull Schürzen: 5 mm plates hung from a rail on brackets off the sponson side, clear of the track. They run from
-  // the sprocket nearly to the idler, the rail dropping slightly toward the front, with the end plates cut up at the foot.
+  // Hull Schürzen: 5 mm plates hung from a rail along their top edge. The rail is level back from the driver's plate and
+  // drops with the front guard ahead of it. Brackets carry it off the sponson side, and ahead of the sponsons off
+  // struts standing on the guard. The plates run from the sprocket nearly to the idler; the end plates are cut up at the foot.
   {
-    const SX = 1.6, F = 2.55, B = -2.45, TOP = 1.68, FOOT = TRACK.thick + 2 * TRACK.wheelR + 0.02;
-    /** Top of the skirt at forward position f: level, angling down slightly over the front plate. @param {number} f */
-    const topAt = (f) => TOP - Math.max(0, f - 0.8) / (F - 0.8) * 0.16;
+    const SX = 1.6, F = 2.55, B = -2.45, TOP = 1.68, BEND = 2.0, DROP = (1.41 - 1.22) / (2.95 - 2.0);
+    const FOOT = TRACK.thick + 2 * TRACK.wheelR + 0.02;
+    /** Top of the skirt at forward position f. @param {number} f */
+    const topAt = (f) => TOP - Math.max(0, f - BEND) * DROP;
+    /** Top of the track guard at f. @param {number} f */
+    const guardAt = (f) => 1.42 - Math.max(0, f - BEND) * DROP;
     /** Foot of the skirt: just clears the road wheel tops, cut up toward both ends. @param {number} f */
     const footAt = (f) => FOOT + Math.max(0, f - 1.7) / (F - 1.7) * 0.4 + Math.max(0, -1.75 - f) / (-1.75 - B) * 0.3;
     const cuts = [F, 1.7, 0.8, -0.1, -1.0, -1.75, B];
+    const sponsonFront = 1.15; // the sponson's outer face starts here (its front is angled back)
     for (const s of [-1, 1]) {
-      for (const [f0, f1] of [[1.7, B], [F, 1.7]]) {
-        const rail = add(skirts, new THREE.BoxGeometry(0.04, 0.05, f0 - f1), M.yellowDark, s * (SX - 0.03), (topAt(f0) + topAt(f1)) / 2 - 0.02, -(f0 + f1) / 2);
+      for (const [f0, f1] of [[BEND, B], [F, BEND]]) {
+        const rail = add(skirts, new THREE.BoxGeometry(0.04, 0.05, Math.hypot(f0 - f1, topAt(f0) - topAt(f1))), M.yellowDark,
+          s * (SX - 0.026), (topAt(f0) + topAt(f1)) / 2 - 0.025, -(f0 + f1) / 2);
         rail.rotation.x = -Math.atan2(topAt(f0) - topAt(f1), f0 - f1);
       }
-      for (const f of [2.3, 1.25, 0.35, -0.55, -1.4, -2.2]) {
-        add(skirts, new THREE.BoxGeometry(SX - TRACK.x, 0.04, 0.05), M.yellowDark, s * (TRACK.x + (SX - TRACK.x) / 2), topAt(f) - 0.02, -f);
+      for (const f of [2.3, 1.6, 0.9, 0.05, -0.8, -1.6, -2.3]) {
+        const y = topAt(f) - 0.04, x0 = f < sponsonFront ? TRACK.x : TRACK.x + 0.2;
+        add(skirts, new THREE.BoxGeometry(SX - x0, 0.04, 0.05), M.yellowDark, s * (x0 + (SX - x0) / 2), y, -f);
+        // Ahead of the sponson the bracket stands on a strut from the guard.
+        if (f >= sponsonFront) add(skirts, new THREE.BoxGeometry(0.04, y - guardAt(f), 0.05), M.yellowDark, s * x0, (y + guardAt(f)) / 2, -f);
       }
       for (let i = 0; i < cuts.length - 1; i++) {
         const f0 = cuts[i] - 0.01, f1 = cuts[i + 1] + 0.01;
         /** @type {P2[]} */
-        const pts = [[f1, footAt(f1)], [f0, footAt(f0)], [f0, topAt(f0)], [f1, topAt(f1)]];
-        if (f0 > 1.7) { const m = (f0 + f1) / 2; pts.splice(1, 0, [m, footAt(m)]); pts.splice(4, 0, [m, topAt(m)]); }
+        const pts = [[f1, footAt(f1)], [f0, footAt(f0)], [f0, topAt(f0)]];
+        if (f0 > BEND && f1 < BEND) pts.push([BEND, topAt(BEND)]);
+        pts.push([f1, topAt(f1)]);
+        if (f0 > 1.7) { const m = (f0 + f1) / 2; pts.splice(1, 0, [m, footAt(m)]); }
         if (f1 < -1.75) pts.splice(1, 0, [(f0 + f1) / 2, footAt((f0 + f1) / 2)]);
         const p = profileSlab(pts, 0.012, M.yellow);
         p.position.x = s * SX;
-        p.rotation.z = s * 0.03; // hangs a touch outward at the foot
         skirts.add(p);
       }
       const cross = crossDecal(0.5);
-      cross.position.set(s * (SX + 0.02), topAt(-0.25) - 0.42, 0.25);
+      cross.position.set(s * (SX + 0.01), topAt(-0.25) - 0.42, 0.25);
       cross.rotation.y = s * Math.PI / 2;
       skirts.add(cross);
     }
@@ -387,12 +397,20 @@ export function buildPanzer4(opts = {}) {
   const turretSkirts = new THREE.Group();
   turret.add(turretSkirts);
   {
-    const ty = 0.06, h = 0.62, SX = 1.12, front = -0.9, full = -0.45, side = 1.0;
-    // Side plates: from beside the cheeks back past the hatches; the front ends in a triangle sloping down forward.
+    const ty = 0.06, h = 0.62, SX = 1.12, full = -0.5, side = 1.0;
+    /** @type {[number, number]} where the front wrap ends, beside the mantlet */
+    const nose = [0.84, -1.02];
     for (const s of [-1, 1]) {
-      const p = profileSlab([[-side, ty], [-front, ty], [-full, ty + h], [-side, ty + h]], 0.012, M.yellow);
+      // Side plate, full height from the rear corner forward past the cheek.
+      const p = profileSlab([[-side, ty], [-full, ty], [-full, ty + h], [-side, ty + h]], 0.012, M.yellow);
       p.position.x = s * SX;
       turretSkirts.add(p);
+      // Front wrap: bends in round the cheek toward the mantlet and ends in a triangle sloping down forward.
+      const dx = s * nose[0] - s * SX, dz = nose[1] - full, len = Math.hypot(dx, dz);
+      const w = profileSlab([[0, ty], [len, ty], [len, ty + 0.06], [0, ty + h]], 0.012, M.yellow);
+      w.position.set(s * SX, 0, full);
+      w.rotation.y = Math.atan2(-dx, -dz);
+      turretSkirts.add(w);
     }
     // Rear: angled corners and a back plate wrapped close round the stowage bin.
     /** @type {[number, number][]} */
@@ -404,7 +422,7 @@ export function buildPanzer4(opts = {}) {
       p.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
     }
     for (const s of [-1, 1]) {
-      for (const z of [-0.3, 0.75]) add(turretSkirts, new THREE.BoxGeometry(0.3, 0.04, 0.04), M.yellowDark, s * 0.97, ty + h - 0.05, z); // brackets
+      for (const z of [-0.3, 0.75]) add(turretSkirts, new THREE.BoxGeometry(0.5, 0.04, 0.04), M.yellowDark, s * 0.87, ty + h - 0.06, z); // brackets, from the wall
       add(turretSkirts, new THREE.BoxGeometry(0.008, 0.4, 0.02), M.yellowDark, s * 1.13, ty + h / 2, 0.2);                          // door seam
       const num = numberDecal(opts.number ?? '823');
       num.position.set(s * 1.13, ty + h / 2 + 0.06, 0.6);
