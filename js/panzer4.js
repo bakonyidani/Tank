@@ -87,43 +87,52 @@ const TRACK = {
   x:1.24,             // track centre: 2.88 m over the tracks, 400 mm shoes
   width:0.4,
   thick:0.06,
-  sprocket:/** @type {P2} */ ([2.52, 0.8]), sprocketR:0.35,
-  idler:/** @type {P2} */ ([-2.56, 0.56]), idlerR:0.32,   // sits lower than the sprocket
-  groundRear:-2.02, groundFront:2.02,
+  sprocket:/** @type {P2} */ ([2.52, 0.8]), sprocketR:0.4,
+  idler:/** @type {P2} */ ([-2.56, 0.62]), idlerR:0.37,   // sits lower than the sprocket
   wheelR:0.235,       // 470 mm road wheels
   bogies:[-1.5, -0.5, 0.5, 1.5], pair:0.26,
-  rollers:[-1.55, -0.55, 0.45, 1.45]
+  rollers:[-1.55, -0.55, 0.45, 1.45], rollerR:0.1
 };
 
 /**
- * Track outline: ground run, round the sprocket, top run, round the idler.
- * @param {number} grow how far outside the sprocket/idler/ground surface the line runs @returns {P2[]}
+ * Circles the track wraps, in order round the run (anticlockwise in the side profile: forward along the ground,
+ * up round the sprocket, back along the top): end road wheels, sprocket, front and rear return rollers, idler.
+ * The rollers sit level with the top of the sprocket, so the top run is level back to the rear roller, then drops to the idler.
+ * @returns {{c:P2, r:number}[]}
  */
-function trackOutline(grow) {
-  const t = TRACK, n = 12, D = Math.PI / 180;
-  const y0 = t.thick - grow, inset = t.thick - grow;
-  /** @type {P2[]} */
-  const pts = [[t.groundRear + inset, y0], [t.groundFront - inset, y0]];
-  for (let i = 0; i <= n; i++) {
-    const a = (-55 + 150 * i / n) * D, r = t.sprocketR + grow;
-    pts.push([t.sprocket[0] + Math.cos(a) * r, t.sprocket[1] + Math.sin(a) * r]);
-  }
-  // Level top run back to the rear return roller, then angled down to the idler.
-  pts.push([t.rollers[0], t.sprocket[1] + t.sprocketR + grow]);
-  for (let i = 0; i <= n; i++) {
-    const a = (70 + 165 * i / n) * D, r = t.idlerR + grow;
-    pts.push([t.idler[0] + Math.cos(a) * r, t.idler[1] + Math.sin(a) * r]);
-  }
-  return pts;
+function trackCircles() {
+  const t = TRACK, wy = t.thick + t.wheelR, end = t.bogies[t.bogies.length - 1] + t.pair;
+  const ry = t.sprocket[1] + t.sprocketR - t.rollerR;
+  return [
+    {c:[-end, wy], r:t.wheelR}, {c:[end, wy], r:t.wheelR}, {c:t.sprocket, r:t.sprocketR},
+    {c:[t.rollers[t.rollers.length - 1], ry], r:t.rollerR}, {c:[t.rollers[0], ry], r:t.rollerR}, {c:t.idler, r:t.idlerR}
+  ];
 }
 
-/** Height of the inside of the top run (level from the sprocket to the rear roller, then down to the idler) at a given forward position. @param {number} f */
-function topRunInner(f) {
-  const t = TRACK;
-  const top = t.sprocket[1] + t.sprocketR, fr = t.rollers[0];
-  if (f >= fr) return top;
-  const f0 = t.idler[0], y0 = t.idler[1] + t.idlerR;
-  return y0 + (f - f0) / (fr - f0) * (top - y0);
+/**
+ * Track outline as a belt: straight runs on the outer tangents between the circles, arcs where it wraps them.
+ * @param {number} grow distance outside the wheels (0 = inner face, TRACK.thick = outer face) @returns {P2[]}
+ */
+function trackOutline(grow) {
+  const cs = trackCircles(), n = cs.length;
+  // Outward normal angle of the tangent leaving circle i for circle i+1 (the belt runs anticlockwise, outside on its right).
+  const leave = cs.map((a, i) => {
+    const b = cs[(i + 1) % n], dx = b.c[0] - a.c[0], dy = b.c[1] - a.c[1];
+    return Math.atan2(dy, dx) - Math.acos((a.r - b.r) / Math.hypot(dx, dy));
+  });
+  /** @type {P2[]} */
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const {c, r} = cs[i], R = r + grow;
+    let a0 = leave[(i + n - 1) % n], a1 = leave[i];
+    while (a1 < a0) a1 += Math.PI * 2;
+    const steps = Math.max(1, Math.ceil((a1 - a0) / (Math.PI / 12)));
+    for (let k = 0; k <= steps; k++) {
+      const a = a0 + (a1 - a0) * k / steps;
+      pts.push([c[0] + Math.cos(a) * R, c[1] + Math.sin(a) * R]);
+    }
+  }
+  return pts;
 }
 
 /** Track, sprocket, idler, 4 leaf-spring bogies of paired road wheels, 4 return rollers. @param {THREE.Group} hull @param {number} side */
@@ -148,9 +157,9 @@ function buildRunningGear(hull, side) {
     add(hull, new THREE.BoxGeometry(0.12, 0.2, 0.56), M.yellowDark, x - side * 0.22, wy + 0.06, -bf);
     add(hull, new THREE.BoxGeometry(0.1, 0.06, 0.5), M.steel, x - side * 0.22, wy + 0.2, -bf);
   }
-  for (const rf of t.rollers) add(hull, wheelGeo(0.1, 0.2, 10), M.rubber, x, topRunInner(rf) - 0.1, -rf);
+  for (const rf of t.rollers) add(hull, wheelGeo(t.rollerR, 0.2, 10), M.rubber, x, t.sprocket[1] + t.sprocketR - t.rollerR, -rf);
   // Track guard along the full length, above the top run.
-  add(hull, new THREE.BoxGeometry(0.44, 0.02, 5.95), M.yellowDark, x, 1.23, -0.03);
+  add(hull, new THREE.BoxGeometry(0.44, 0.02, 5.7), M.yellowDark, x, 1.41, -0.1);
 }
 
 /**
@@ -225,19 +234,22 @@ export function buildPanzer4(opts = {}) {
   root.add(hull);
 
   // Lower hull between the tracks: belly, lower nose plate leaning back, shallow transmission glacis up to the driver's plate.
-  hull.add(profileSlab([[-2.72, 0.42], [2.5, 0.42], [2.74, 0.52], [2.93, 1.08], [2.0, 1.42], [-2.9, 1.3], [-2.9, 0.62]], 1.9, M.yellow));
+  hull.add(profileSlab([[-2.4, 0.42], [2.5, 0.42], [2.74, 0.52], [2.93, 1.08], [2.0, 1.42], [-2.56, 1.3], [-2.56, 0.62]], 1.9, M.yellow));
   // Final drive housings at the front corners, on the sprocket axis.
   for (const s of [-1, 1]) add(hull, wheelGeo(0.2, 0.2, 12), M.yellowSoft, s * 0.98, TRACK.sprocket[1], -TRACK.sprocket[0]);
   // Superstructure: near-vertical 80 mm driver's plate, flat roof, short slope down at the rear. Between the tracks
   // it runs right up to the front; the sponsons over the tracks only reach out to the track centre line, and their
   // fronts angle back at a shallow angle from the driver's plate, so at the nose nothing stands outside the tracks.
   /** @type {P2[]} */
-  const superProfile = [[-2.88, 1.22], [2.0, 1.22], [1.93, 1.76], [-2.72, 1.76], [-2.88, 1.62]];
+  const superProfile = [[-2.56, 1.22], [2.0, 1.22], [1.93, 1.76], [-2.42, 1.76], [-2.56, 1.62]];
   hull.add(profileSlab(superProfile, 1.9, M.yellow));
+  // Sponson floor: level from the foot of the driver's plate, leaving room over the track.
+  /** @type {P2[]} */
+  const sponsonProfile = [[-2.56, 1.42], [2.0, 1.42], [1.93, 1.76], [-2.42, 1.76], [-2.56, 1.62]];
   const SPONSON = {inner:0.95, outer:TRACK.x, setBack:0.75};
   for (const s of [-1, 1]) {
     const w = SPONSON.outer - SPONSON.inner;
-    const sp = profileSlab(superProfile, w, M.yellow);
+    const sp = profileSlab(sponsonProfile, w, M.yellow);
     const p = sp.geometry.attributes.position;
     // Outer face: pull the front edge back, so the front face of the sponson angles out and back.
     for (let i = 0; i < p.count; i++) if (p.getX(i) * s > 0 && p.getZ(i) < -1.2) p.setZ(i, p.getZ(i) + SPONSON.setBack);
@@ -272,44 +284,46 @@ export function buildPanzer4(opts = {}) {
   mount(bowMg, 'bowMgMuzzle', 0, 0, -0.5, 0, MARK.bowGunner, mounts, markers);
   // Driver's and radio operator's roof hatches, up front, and a single headlight on the left guard.
   for (const s of [-1, 1]) add(hull, new THREE.BoxGeometry(0.5, 0.04, 0.44), M.yellowDark, s * 0.62, 1.78, -1.5);
-  add(hull, new THREE.CylinderGeometry(0.08, 0.08, 0.12, 10).rotateX(Math.PI / 2), M.light, -1.12, 1.36, -2.35);
-  add(hull, new THREE.CylinderGeometry(0.09, 0.09, 0.13, 10).rotateX(Math.PI / 2), M.yellowDark, -1.12, 1.36, -2.29);
+  add(hull, new THREE.CylinderGeometry(0.08, 0.08, 0.12, 10).rotateX(Math.PI / 2), M.light, -1.12, 1.54, -2.35);
+  add(hull, new THREE.CylinderGeometry(0.09, 0.09, 0.13, 10).rotateX(Math.PI / 2), M.yellowDark, -1.12, 1.54, -2.29);
 
   // Engine deck: two big access hatches with raised air cowls, intake louvres on the sides.
   for (const s of [-1, 1]) {
-    add(hull, new THREE.BoxGeometry(0.9, 0.04, 1.1), M.yellowDark, s * 0.5, 1.78, 1.75);
-    add(hull, new THREE.BoxGeometry(0.4, 0.1, 0.24), M.yellowDark, s * 0.5, 1.84, 1.35);
-    add(hull, new THREE.BoxGeometry(0.02, 0.22, 0.6), M.grille, s * (TRACK.x + 0.005), 1.5, 1.9);
+    add(hull, new THREE.BoxGeometry(0.9, 0.04, 1.0), M.yellowDark, s * 0.5, 1.78, 1.6);
+    add(hull, new THREE.BoxGeometry(0.4, 0.1, 0.24), M.yellowDark, s * 0.5, 1.84, 1.25);
+    add(hull, new THREE.BoxGeometry(0.02, 0.22, 0.6), M.grille, s * (TRACK.x + 0.005), 1.6, 1.7);
   }
-  add(hull, new THREE.BoxGeometry(2.2, 0.03, 0.18), M.grille, 0, 1.775, 2.55);
+  add(hull, new THREE.BoxGeometry(2.2, 0.03, 0.18), M.grille, 0, 1.775, 2.26);
   // Radio antenna on the right rear of the superstructure.
   add(hull, new THREE.CylinderGeometry(0.05, 0.06, 0.1, 8), M.steel, 1.15, 1.81, 1.05);
   add(hull, new THREE.CylinderGeometry(0.006, 0.01, 2.0, 5), M.steel, 1.15, 2.8, 1.05).name = 'antenna';
   // Rear plate: the big transverse muffler and the two small auxiliary mufflers, tow pintle.
-  add(hull, new THREE.CylinderGeometry(0.16, 0.16, 0.95, 12).rotateZ(Math.PI / 2), M.steel, 0.2, 0.98, 2.98);
-  for (const s of [-1, 1]) add(hull, new THREE.CylinderGeometry(0.07, 0.07, 0.3, 10), M.steel, -0.6 + s * 0.16, 0.7, 2.96);
-  add(hull, new THREE.BoxGeometry(0.16, 0.12, 0.16), M.yellowDark, 0, 0.55, 2.96);
+  add(hull, new THREE.CylinderGeometry(0.16, 0.16, 0.95, 12).rotateZ(Math.PI / 2), M.steel, 0.2, 0.98, 2.64);
+  for (const s of [-1, 1]) add(hull, new THREE.CylinderGeometry(0.07, 0.07, 0.3, 10), M.steel, -0.6 + s * 0.16, 0.7, 2.62);
+  add(hull, new THREE.BoxGeometry(0.16, 0.12, 0.16), M.yellowDark, 0, 0.55, 2.62);
 
   // Hull Schürzen: 5 mm plates hung from a rail on brackets off the sponson side, clear of the track. They run from
   // the sprocket nearly to the idler, the rail dropping slightly toward the front, with the end plates cut up at the foot.
   {
-    const SX = 1.6, h = 1.0, F = 2.55, B = -2.5;
-    /** Top of the skirt at forward position f. @param {number} f */
-    const topAt = (f) => 1.68 - 0.08 * (f - B) / (F - B);
-    /** Foot of the skirt: level in the middle, cut up toward both ends. @param {number} f */
-    const footAt = (f) => topAt(f) - h + Math.max(0, f - 1.7) / (F - 1.7) * 0.42 + Math.max(0, -1.75 - f) / (-1.75 - B) * 0.3;
+    const SX = 1.6, F = 2.55, B = -2.45, TOP = 1.68, FOOT = TRACK.thick + 2 * TRACK.wheelR + 0.02;
+    /** Top of the skirt at forward position f: level, angling down slightly over the front plate. @param {number} f */
+    const topAt = (f) => TOP - Math.max(0, f - 1.7) / (F - 1.7) * 0.1;
+    /** Foot of the skirt: just clears the road wheel tops, cut up toward both ends. @param {number} f */
+    const footAt = (f) => FOOT + Math.max(0, f - 1.7) / (F - 1.7) * 0.4 + Math.max(0, -1.75 - f) / (-1.75 - B) * 0.3;
     const cuts = [F, 1.7, 0.8, -0.1, -1.0, -1.75, B];
     for (const s of [-1, 1]) {
-      const rail = add(skirts, new THREE.BoxGeometry(0.04, 0.05, F - B), M.yellowDark, s * (SX - 0.03), topAt((F + B) / 2) - 0.02, -(F + B) / 2);
-      rail.rotation.x = -Math.atan2(topAt(F) - topAt(B), F - B);
-      for (const f of [2.3, 1.25, 0.35, -0.55, -1.4, -2.25]) {
+      for (const [f0, f1] of [[1.7, B], [F, 1.7]]) {
+        const rail = add(skirts, new THREE.BoxGeometry(0.04, 0.05, f0 - f1), M.yellowDark, s * (SX - 0.03), (topAt(f0) + topAt(f1)) / 2 - 0.02, -(f0 + f1) / 2);
+        rail.rotation.x = -Math.atan2(topAt(f0) - topAt(f1), f0 - f1);
+      }
+      for (const f of [2.3, 1.25, 0.35, -0.55, -1.4, -2.2]) {
         add(skirts, new THREE.BoxGeometry(SX - TRACK.x, 0.04, 0.05), M.yellowDark, s * (TRACK.x + (SX - TRACK.x) / 2), topAt(f) - 0.02, -f);
       }
       for (let i = 0; i < cuts.length - 1; i++) {
         const f0 = cuts[i] - 0.01, f1 = cuts[i + 1] + 0.01;
         /** @type {P2[]} */
         const pts = [[f1, footAt(f1)], [f0, footAt(f0)], [f0, topAt(f0)], [f1, topAt(f1)]];
-        if (f0 > 1.7) pts.splice(1, 0, [(f0 + f1) / 2, footAt((f0 + f1) / 2)]);
+        if (f0 > 1.7) { const m = (f0 + f1) / 2; pts.splice(1, 0, [m, footAt(m)]); pts.splice(4, 0, [m, topAt(m)]); }
         if (f1 < -1.75) pts.splice(1, 0, [(f0 + f1) / 2, footAt((f0 + f1) / 2)]);
         const p = profileSlab(pts, 0.012, M.yellow);
         p.position.x = s * SX;
@@ -324,7 +338,7 @@ export function buildPanzer4(opts = {}) {
   }
   hull.add(skirts);
   const rearCross = crossDecal(0.36);
-  rearCross.position.set(-0.75, 1.48, 2.885);
+  rearCross.position.set(-0.75, 1.48, 2.565);
   hull.add(rearCross);
 
   // Turret: ring centre just ahead of the hull centre, 66 mm left of the centre line.
