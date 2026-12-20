@@ -110,14 +110,12 @@ function buildRunningGear(hull, side) {
   });
 
   // Front guard: hinged plate over the sprocket, sloping down ahead of the glacis, held by an inner web plate.
-  // Rear guard over the idler.
   const g0 = 2.93, g1 = 3.62, y0 = FLOOR, y1 = 1.12;
   const len = Math.hypot(g1 - g0, y0 - y1);
   add(hull, new THREE.BoxGeometry(t.width + 0.02, 0.02, len), M.yellowDark, x, (y0 + y1) / 2, -(g0 + g1) / 2).rotation.x = -Math.atan2(y0 - y1, g1 - g0);
   const web = profileSlab([[g0, y0], [g0, y0 - 0.2], [g1, y1 - 0.12], [g1, y1]], 0.012, M.yellowDark);
   web.position.x = side * (t.x - t.width / 2);
   hull.add(web);
-  add(hull, new THREE.BoxGeometry(t.width + 0.02, 0.02, 0.5), M.yellowDark, x, 1.05, 3.3).rotation.x = -0.25;
 }
 
 /**
