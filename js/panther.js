@@ -69,13 +69,17 @@ function trackCircles() {
   ];
 }
 
-/** Pannier floor, clear of the top run. */
-const FLOOR = 1.1;
-/** Pannier sides: bottom edge out over the track's outer edge, leaning in 29° to the roof. */
-const PANNIER = {bottom:1.6, slope:Math.tan(29 * D)};
+/**
+ * Pannier: floor well clear of the top run at the front, angling down toward the rear. The side leans in 29° from
+ * the slope line up to the roof; below that line, where the floor has dropped at the rear, the side is vertical.
+ */
+const FLOOR = 1.35, FLOOR_REAR = 1.12;
+const PANNIER = {bottom:1.6, slope:Math.tan(29 * D), from:FLOOR};
 const ROOF = 1.95;
+/** Rear plate: leans in 30° toward the bottom. Forward position of the rear plate at height y. @param {number} y */
+const rearAt = (y) => -3.44 + (ROOF - y) * Math.tan(30 * D);
 /** Half width of the upper hull at height y. @param {number} y */
-const halfAt = (y) => PANNIER.bottom - Math.max(0, y - FLOOR) * PANNIER.slope;
+const halfAt = (y) => PANNIER.bottom - Math.max(0, y - PANNIER.from) * PANNIER.slope;
 
 /**
  * Track, sprocket, idler, interleaved road wheels: each axle carries a pair, alternate axles on alternate planes
@@ -107,7 +111,7 @@ function buildRunningGear(hull, side) {
 
   // Front guard: hinged plate over the sprocket, sloping down ahead of the glacis, held by an inner web plate.
   // Rear guard over the idler.
-  const g0 = 3.3, g1 = 3.62, y0 = FLOOR, y1 = 0.98;
+  const g0 = 2.93, g1 = 3.62, y0 = FLOOR, y1 = 1.12;
   const len = Math.hypot(g1 - g0, y0 - y1);
   add(hull, new THREE.BoxGeometry(t.width + 0.02, 0.02, len), M.yellowDark, x, (y0 + y1) / 2, -(g0 + g1) / 2).rotation.x = -Math.atan2(y0 - y1, g1 - g0);
   const web = profileSlab([[g0, y0], [g0, y0 - 0.2], [g1, y1 - 0.12], [g1, y1]], 0.012, M.yellowDark);
@@ -139,15 +143,17 @@ export function buildPanther(opts = {}) {
   const hull = new THREE.Group();
   root.add(hull);
 
-  // Lower hull between the tracks: vertical sides, belly at the ground clearance, lower nose plate at 55°.
+  // Lower hull between the tracks: vertical sides, belly at the ground clearance, lower nose plate at 55°. Below the
+  // pannier floor the glacis only runs between the tracks, cut away round the tracks and sprockets.
   const NOSE = /** @type {P2} */ ([3.43, 1.0]);
-  hull.add(profileSlab([[-3.0, 0.56], [2.8, 0.56], NOSE, [3.29, 1.12], [-3.3, 1.12], [-3.3, 0.7]], 2 * (TRACK.x - TRACK.width / 2) - 0.04, M.yellow));
-  // Upper hull: 55° glacis from the nose to the roof, panniers out over the tracks with sides leaning in 29°,
-  // flat engine deck, rear plate sloping in toward the bottom.
-  const glacisTop = NOSE[0] - (ROOF - NOSE[1]) * Math.tan(55 * D);
-  const glacisFloor = NOSE[0] - (FLOOR - NOSE[1]) * Math.tan(55 * D);
+  /** @param {number} y */
+  const glacisAt = (y) => NOSE[0] - (y - NOSE[1]) * Math.tan(55 * D);
+  hull.add(profileSlab([[rearAt(0.7) + 0.15, 0.56], [2.8, 0.56], NOSE, [glacisAt(FLOOR + 0.02), FLOOR + 0.02], [rearAt(FLOOR + 0.02), FLOOR + 0.02], [rearAt(0.7), 0.7]],
+    2 * (TRACK.x - TRACK.width / 2) - 0.04, M.yellow));
+  // Upper hull: 55° glacis up to the roof, panniers out over the tracks, flat engine deck, rear plate leaning in.
+  const glacisTop = glacisAt(ROOF), glacisFloor = glacisAt(FLOOR);
   {
-    const up = profileSlab([[-3.3, FLOOR], [glacisFloor, FLOOR], [glacisTop, ROOF], [-3.44, ROOF], [-3.44, 1.72]], 2 * PANNIER.bottom, M.yellow);
+    const up = profileSlab([[rearAt(FLOOR_REAR), FLOOR_REAR], [0, FLOOR], [glacisFloor, FLOOR], [glacisTop, ROOF], [rearAt(ROOF), ROOF]], 2 * PANNIER.bottom, M.yellow);
     const p = up.geometry.attributes.position;
     for (let i = 0; i < p.count; i++) p.setX(i, Math.sign(p.getX(i)) * halfAt(p.getY(i)));
     up.geometry.computeVertexNormals();
@@ -157,8 +163,7 @@ export function buildPanther(opts = {}) {
   buildRunningGear(hull, 1);
 
   // Glacis fittings. Points on the glacis at a given height: forward position and the slope's rotation.
-  /** @param {number} y */
-  const glacisF = (y) => NOSE[0] - (y - NOSE[1]) * Math.tan(55 * D);
+  const glacisF = glacisAt;
   const lean = 55 * D; // a vertical plate turned by this about X lies flat on the glacis
   // Bow MG 34 in the Kugelblende 100 on the right, with the Ausf. G splash step round it.
   const bowMg = new THREE.Group();
@@ -202,23 +207,24 @@ export function buildPanther(opts = {}) {
   add(hull, new THREE.CylinderGeometry(0.03, 0.03, 3.2, 6).rotateX(Math.PI / 2), M.steel, -halfAt(1.45) - 0.04, 1.45, 0.4);
   // Rear plate: two exhaust stacks with cast guards, stowage boxes either side, and a cross.
   for (const s of [-1, 1]) {
-    add(hull, new THREE.CylinderGeometry(0.08, 0.08, 0.75, 10), M.steel, s * 0.28, 1.95, 3.5);
-    add(hull, new THREE.CylinderGeometry(0.12, 0.13, 0.28, 10), M.yellowDark, s * 0.28, 1.7, 3.5);
-    add(hull, new THREE.BoxGeometry(0.55, 0.42, 0.32), M.yellow, s * 0.95, 1.45, 3.6);
+    add(hull, new THREE.CylinderGeometry(0.08, 0.08, 0.6, 10), M.steel, s * 0.28, 2.05, -rearAt(1.85) + 0.06);
+    add(hull, new THREE.CylinderGeometry(0.12, 0.13, 0.26, 10), M.yellowDark, s * 0.28, 1.82, -rearAt(1.82) + 0.08);
+    add(hull, new THREE.BoxGeometry(0.55, 0.42, 0.32), M.yellow, s * 0.95, 1.5, -rearAt(1.5) + 0.17);
   }
   const rearCross = crossDecal(0.36);
-  rearCross.position.set(0, 1.45, 3.445);
+  rearCross.position.set(0, 1.45, -rearAt(1.45) + 0.01);
+  rearCross.rotation.x = 30 * D; // on the leaning rear plate
   hull.add(rearCross);
 
   // Schürzen: 4 mm plates on a rail along the foot of the pannier side, covering the top of the road wheels.
   {
-    const SX = 1.71, F = 2.75, B = -2.7, TOP = 1.16, FOOT = 0.58;
+    const SX = 1.71, F = 2.75, B = -2.7, TOP = 1.4, FOOT = 0.58;
     const cuts = [F, 1.65, 0.55, -0.55, -1.65, B];
     for (const s of [-1, 1]) {
       add(skirts, new THREE.BoxGeometry(0.04, 0.05, F - B), M.yellowDark, s * (SX - 0.026), TOP - 0.03, -(F + B) / 2);
       for (const f of [2.5, 1.1, 0, -1.1, -2.4]) {
-        const x0 = halfAt(TOP - 0.06);
-        add(skirts, new THREE.BoxGeometry(SX - x0, 0.04, 0.05), M.yellowDark, s * (x0 + (SX - x0) / 2), TOP - 0.06, -f);
+        const x0 = halfAt(TOP - 0.04);
+        add(skirts, new THREE.BoxGeometry(SX - x0, 0.04, 0.05), M.yellowDark, s * (x0 + (SX - x0) / 2), TOP - 0.04, -f);
       }
       for (let i = 0; i < cuts.length - 1; i++) {
         const f0 = cuts[i] - 0.01, f1 = cuts[i + 1] + 0.01;
