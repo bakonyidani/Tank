@@ -34,6 +34,8 @@ Plain ES modules loaded straight by the browser. No build, no TypeScript (JSDoc 
 | `js/collide.js` | Ground-plane collisions: tank footprint vs oriented boxes; obstacle kinds none / crush / solid / trap | neither (pure) |
 | `js/training.js` | Driver training course: dirt track, marker posts (crushable), buildings (solid), Czech hedgehogs (trap) and their collision boxes | Three.js |
 | `js/sherman.js` | Low-poly M4A3 (75) model, rigged turret/gun/bow MG, named mounts for every crew sight and muzzle | Three.js |
+| `js/panzer4.js` | Low-poly Panzer IV Ausf. H for NPC tanks (model only, not in the game yet): rigged turret/gun/bow MG, Schürzen toggle, mounts for commander, gunner sight, driver and muzzles. Viewer `panzer4.html` | Three.js, modelkit.js |
+| `js/modelkit.js` | Shared model helpers: profile extrusion, part placement, wheels, named mounts and their markers | Three.js |
 
 ## Frame order (main.js `frame`)
 
