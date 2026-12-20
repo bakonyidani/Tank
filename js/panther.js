@@ -53,7 +53,7 @@ const TRACK = {
   width:0.66,
   thick:0.07,
   sprocket:/** @type {P2} */ ([2.92, 0.76]), sprocketR:0.42,
-  idler:/** @type {P2} */ ([-2.95, 0.63]), idlerR:0.33,
+  idler:/** @type {P2} */ ([-2.8, 0.63]), idlerR:0.33,
   wheelR:0.43,        // 860 mm road wheels
   axles:[-1.96, -1.4, -0.84, -0.28, 0.28, 0.84, 1.4, 1.96],   // 3.92 m on the ground
   // Small return roller just behind the sprocket; behind it the top run lies on the road wheels.
@@ -126,8 +126,8 @@ function buildRunningGear(hull, side) {
  */
 const TURRET = {
   h:0.78,
-  base:/** @type {[number, number][]} */ ([[-0.88, -1.0], [0.88, -1.0], [1.02, 0.7], [0.86, 1.06], [0.45, 1.22], [-0.45, 1.22], [-0.86, 1.06], [-1.02, 0.7]]),
-  top:/** @type {[number, number][]} */ ([[-0.52, -0.83], [0.52, -0.83], [0.66, 0.56], [0.53, 0.8], [0.28, 0.9], [-0.28, 0.9], [-0.53, 0.8], [-0.66, 0.56]])
+  base:/** @type {[number, number][]} */ ([[-1.0, -1.0], [1.0, -1.0], [1.14, 0.7], [0.98, 1.06], [0.52, 1.22], [-0.52, 1.22], [-0.98, 1.06], [-1.14, 0.7]]),
+  top:/** @type {[number, number][]} */ ([[-0.64, -0.83], [0.64, -0.83], [0.78, 0.56], [0.65, 0.8], [0.35, 0.9], [-0.35, 0.9], [-0.65, 0.8], [-0.78, 0.56]])
 };
 
 /** @param {{number?:string}} [opts] number: turret number on the turret sides (default '412') @returns {PantherRig} */
@@ -242,16 +242,17 @@ export function buildPanther(opts = {}) {
   }
   hull.add(skirts);
 
-  // Turret: ring centre a little ahead of the hull centre.
+  // Turret: ring centre just ahead of the hull centre.
+  const TURRET_Z = -0.15;
   const turret = new THREE.Group();
-  turret.position.set(0, ROOF, -0.45);
+  turret.position.set(0, ROOF, TURRET_Z);
   hull.add(turret);
   add(turret, loft([{y:0, pts:TURRET.base}, {y:TURRET.h, pts:TURRET.top}]), M.yellow, 0, 0, 0);
   add(turret, new THREE.CylinderGeometry(0.86, 0.86, 0.04, 28), M.yellowDark, 0, 0, 0);                     // turret ring
   // Rear escape hatch, pistol port; spare track links on the sides; turret numbers.
   add(turret, new THREE.CylinderGeometry(0.25, 0.25, 0.04, 14).rotateX(Math.PI / 2), M.yellowDark, 0, 0.38, 1.06).rotation.x = -25 * D;
   /** Half width of the turret side wall at height y, about mid-length. @param {number} y */
-  const wallAt = (y) => 1.0 - y * Math.tan(25 * D);
+  const wallAt = (y) => 1.12 - y * Math.tan(25 * D);
   for (const s of [-1, 1]) {
     for (let i = 0; i < 3; i++) {
       add(turret, new THREE.BoxGeometry(0.03, 0.5, 0.14), M.track, s * (wallAt(0.34) + 0.02), 0.34, -0.5 + i * 0.16).rotation.z = s * 25 * D;
@@ -268,24 +269,26 @@ export function buildPanther(opts = {}) {
   add(turret, new THREE.BoxGeometry(0.12, 0.08, 0.16), M.steel, 0.38, TURRET.h + 0.04, -0.55);
 
   // Commander's cast cupola on the left, overhanging the side wall: seven periscopes, AA MG ring on top.
-  const cup = new THREE.Vector3(-0.58, TURRET.h, 0.32);
-  add(turret, new THREE.CylinderGeometry(0.33, 0.36, 0.42, 18), M.yellowSoft, cup.x, cup.y - 0.05, cup.z);   // reaches down past the sloped wall
-  add(turret, new THREE.CylinderGeometry(0.3, 0.33, 0.05, 18), M.yellowDark, cup.x, cup.y + 0.18, cup.z);
-  add(turret, new THREE.TorusGeometry(0.31, 0.015, 4, 18).rotateX(Math.PI / 2), M.steel, cup.x, cup.y + 0.23, cup.z);
+  const cup = new THREE.Vector3(-0.42, TURRET.h, 0.32);
+  add(turret, new THREE.CylinderGeometry(0.32, 0.34, 0.18, 18), M.yellowSoft, cup.x, cup.y + 0.09, cup.z);    // sits on the roof, inside the walls
+  add(turret, new THREE.CylinderGeometry(0.29, 0.32, 0.05, 18), M.yellowDark, cup.x, cup.y + 0.205, cup.z);
+  add(turret, new THREE.TorusGeometry(0.3, 0.015, 4, 18).rotateX(Math.PI / 2), M.steel, cup.x, cup.y + 0.25, cup.z);
   for (let i = 0; i < 7; i++) {
     const a = (i - 3) * (2 * Math.PI / 7);
-    const head = add(turret, new THREE.BoxGeometry(0.1, 0.06, 0.04), M.glass, cup.x + Math.sin(a) * 0.335, cup.y + 0.1, cup.z - Math.cos(a) * 0.335);
+    const head = add(turret, new THREE.BoxGeometry(0.1, 0.06, 0.04), M.glass, cup.x + Math.sin(a) * 0.335, cup.y + 0.11, cup.z - Math.cos(a) * 0.335);
     head.rotation.y = -a;
   }
-  mount(turret, 'commander', cup.x, cup.y + 0.55, cup.z, 0, MARK.commander, mounts, markers); // head out of the hatch
+  mount(turret, 'commander', cup.x, cup.y + 0.6, cup.z, 0, MARK.commander, mounts, markers); // head out of the hatch
 
   // 7.5 cm KwK 42 L/70 behind the rounded cast mantlet. The muzzle is 1.79 m ahead of the hull nose (8.66 - 6.87).
   const gun = new THREE.Group();
   gun.position.set(0, 0.38, -0.88);
   turret.add(gun);
   add(gun, new THREE.CylinderGeometry(0.38, 0.38, 1.25, 20, 1, false, Math.PI / 2, Math.PI).rotateZ(Math.PI / 2), M.yellowSoft, 0, 0, -0.05); // rounded mantlet
+  // Ausf. G "chin": the lower half of the mantlet thickened into a flat-faced block that fills the gap down to the roof.
+  add(gun, new THREE.BoxGeometry(1.25, 0.3, 0.42), M.yellowSoft, 0, -0.2, -0.22);
   add(gun, new THREE.CylinderGeometry(0.15, 0.16, 0.3, 14).rotateX(Math.PI / 2), M.yellowSoft, 0, 0, -0.55);                          // barrel collar
-  const turretZ = -0.45 - 0.88;                 // gun origin, in hull forward terms: 1.33 m ahead of the hull centre
+  const turretZ = TURRET_Z - 0.88;             // gun origin's hull z (forward is negative)
   const muzzleZ = -(NOSE[0] + 1.79 + turretZ);  // local z of the muzzle
   const brake = 0.31, tubeStart = -0.7, tubeLen = -muzzleZ + tubeStart - brake;
   add(gun, new THREE.CylinderGeometry(0.065, 0.085, tubeLen, 14).rotateX(Math.PI / 2), M.yellowSoft, 0, 0, tubeStart - tubeLen / 2);
