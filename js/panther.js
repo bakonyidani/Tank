@@ -243,7 +243,7 @@ export function buildPanther(opts = {}) {
   hull.add(skirts);
 
   // Turret: ring centre just ahead of the hull centre.
-  const TURRET_Z = -0.15;
+  const TURRET_Z = 0.2;
   const turret = new THREE.Group();
   turret.position.set(0, ROOF, TURRET_Z);
   hull.add(turret);
@@ -280,6 +280,9 @@ export function buildPanther(opts = {}) {
   }
   mount(turret, 'commander', cup.x, cup.y + 0.6, cup.z, 0, MARK.commander, mounts, markers); // head out of the hatch
 
+  // Fixed half-cylinder on the turret front under the mantlet, closing the gap down to the hull roof.
+  add(turret, new THREE.CylinderGeometry(0.26, 0.26, 1.15, 18, 1, false, Math.PI / 2, Math.PI).rotateZ(Math.PI / 2), M.yellowSoft, 0, 0.26, -0.96);
+
   // 7.5 cm KwK 42 L/70 behind the rounded cast mantlet. The muzzle is 1.79 m ahead of the hull nose (8.66 - 6.87).
   const gun = new THREE.Group();
   gun.position.set(0, 0.38, -0.88);
@@ -287,6 +290,8 @@ export function buildPanther(opts = {}) {
   add(gun, new THREE.CylinderGeometry(0.38, 0.38, 1.25, 20, 1, false, Math.PI / 2, Math.PI).rotateZ(Math.PI / 2), M.yellowSoft, 0, 0, -0.05); // rounded mantlet
   // Ausf. G "chin": the lower half of the mantlet thickened into a flat-faced block that fills the gap down to the roof.
   add(gun, new THREE.BoxGeometry(1.25, 0.3, 0.42), M.yellowSoft, 0, -0.2, -0.22);
+  // Back of the mantlet carried into the turret face, so no gap shows behind it from the side.
+  add(gun, new THREE.BoxGeometry(1.25, 0.74, 0.2), M.yellowSoft, 0, 0, 0.03);
   add(gun, new THREE.CylinderGeometry(0.15, 0.16, 0.3, 14).rotateX(Math.PI / 2), M.yellowSoft, 0, 0, -0.55);                          // barrel collar
   const turretZ = TURRET_Z - 0.88;             // gun origin's hull z (forward is negative)
   const muzzleZ = -(NOSE[0] + 1.79 + turretZ);  // local z of the muzzle
