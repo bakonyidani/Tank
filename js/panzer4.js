@@ -158,8 +158,15 @@ function buildRunningGear(hull, side) {
     add(hull, new THREE.BoxGeometry(0.1, 0.06, 0.5), M.steel, x - side * 0.22, wy + 0.2, -bf);
   }
   for (const rf of t.rollers) add(hull, wheelGeo(t.rollerR, 0.2, 10), M.rubber, x, t.sprocket[1] + t.sprocketR - t.rollerR, -rf);
-  // Track guard along the full length, above the top run.
-  add(hull, new THREE.BoxGeometry(0.44, 0.02, 5.7), M.yellowDark, x, 1.41, -0.1);
+  // Track guard at the sponson floor, back over the idler. In front of the driver's plate it angles down over the
+  // sprocket, held by an inner vertical plate along its inside edge.
+  const G = {y:1.41, back:-2.75, start:2.0, nose:2.95, noseY:1.22, inner:t.x - 0.22};
+  add(hull, new THREE.BoxGeometry(0.44, 0.02, G.start - G.back), M.yellowDark, x, G.y, -(G.start + G.back) / 2);
+  const slope = Math.atan2(G.y - G.noseY, G.nose - G.start), len = Math.hypot(G.nose - G.start, G.y - G.noseY);
+  add(hull, new THREE.BoxGeometry(0.44, 0.02, len), M.yellowDark, x, (G.y + G.noseY) / 2, -(G.start + G.nose) / 2).rotation.x = -slope;
+  const web = profileSlab([[G.start, G.y], [G.start + 0.05, G.y - 0.26], [G.nose, G.noseY - 0.2], [G.nose, G.noseY]], 0.012, M.yellowDark);
+  web.position.x = side * G.inner;
+  hull.add(web);
 }
 
 /**
@@ -307,7 +314,7 @@ export function buildPanzer4(opts = {}) {
   {
     const SX = 1.6, F = 2.55, B = -2.45, TOP = 1.68, FOOT = TRACK.thick + 2 * TRACK.wheelR + 0.02;
     /** Top of the skirt at forward position f: level, angling down slightly over the front plate. @param {number} f */
-    const topAt = (f) => TOP - Math.max(0, f - 1.7) / (F - 1.7) * 0.1;
+    const topAt = (f) => TOP - Math.max(0, f - 0.8) / (F - 0.8) * 0.16;
     /** Foot of the skirt: just clears the road wheel tops, cut up toward both ends. @param {number} f */
     const footAt = (f) => FOOT + Math.max(0, f - 1.7) / (F - 1.7) * 0.4 + Math.max(0, -1.75 - f) / (-1.75 - B) * 0.3;
     const cuts = [F, 1.7, 0.8, -0.1, -1.0, -1.75, B];
@@ -356,8 +363,9 @@ export function buildPanzer4(opts = {}) {
     hatch.rotation.z = s * 25 * Math.PI / 180;
     add(turret, new THREE.BoxGeometry(0.18, 0.08, 0.05), M.yellowDark, s * 0.5, 0.42, -0.96);
   }
-  // Stowage bin on the turret rear.
-  add(turret, new THREE.BoxGeometry(1.0, 0.36, 0.34), M.yellow, 0, 0.3, 1.1);
+  // Stowage bin across the turret rear (Gepäckkasten), nearly the width of the rear plate.
+  add(turret, new THREE.BoxGeometry(1.2, 0.4, 0.5), M.yellow, 0, 0.32, 1.2);
+  add(turret, new THREE.BoxGeometry(1.22, 0.03, 0.52), M.yellowDark, 0, 0.53, 1.2);
   // Ventilator and signal port on the roof.
   add(turret, new THREE.CylinderGeometry(0.1, 0.12, 0.06, 10), M.yellowDark, 0.12, TOP + 0.03, -0.35);
   add(turret, new THREE.CylinderGeometry(0.05, 0.05, 0.08, 8), M.yellowDark, 0.35, TOP + 0.04, -0.1);
@@ -379,9 +387,16 @@ export function buildPanzer4(opts = {}) {
   const turretSkirts = new THREE.Group();
   turret.add(turretSkirts);
   {
-    const ty = 0.06, h = 0.62;
+    const ty = 0.06, h = 0.62, SX = 1.12, front = -0.9, full = -0.45, side = 1.0;
+    // Side plates: from beside the cheeks back past the hatches; the front ends in a triangle sloping down forward.
+    for (const s of [-1, 1]) {
+      const p = profileSlab([[-side, ty], [-front, ty], [-full, ty + h], [-side, ty + h]], 0.012, M.yellow);
+      p.position.x = s * SX;
+      turretSkirts.add(p);
+    }
+    // Rear: angled corners and a back plate wrapped close round the stowage bin.
     /** @type {[number, number][]} */
-    const ring = [[-1.12, -0.5], [-1.15, 0.85], [-0.82, 1.38], [0.82, 1.38], [1.15, 0.85], [1.12, -0.5]];
+    const ring = [[-SX, side], [-0.8, 1.55], [0.8, 1.55], [SX, side]];
     for (let i = 0; i < ring.length - 1; i++) {
       const [x0, z0] = ring[i], [x1, z1] = ring[i + 1];
       const len = Math.hypot(x1 - x0, z1 - z0);
@@ -389,10 +404,10 @@ export function buildPanzer4(opts = {}) {
       p.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
     }
     for (const s of [-1, 1]) {
-      for (const z of [-0.3, 0.75]) add(turretSkirts, new THREE.BoxGeometry(0.3, 0.04, 0.04), M.yellowDark, s * 0.98, ty + h - 0.05, z); // brackets
-      add(turretSkirts, new THREE.BoxGeometry(0.008, 0.4, 0.02), M.yellowDark, s * 1.135, ty + h / 2, 0.15);                          // door seam
+      for (const z of [-0.3, 0.75]) add(turretSkirts, new THREE.BoxGeometry(0.3, 0.04, 0.04), M.yellowDark, s * 0.97, ty + h - 0.05, z); // brackets
+      add(turretSkirts, new THREE.BoxGeometry(0.008, 0.4, 0.02), M.yellowDark, s * 1.13, ty + h / 2, 0.2);                          // door seam
       const num = numberDecal(opts.number ?? '823');
-      num.position.set(s * 1.145, ty + h / 2 + 0.06, 0.55);
+      num.position.set(s * 1.13, ty + h / 2 + 0.06, 0.6);
       num.rotation.y = s * Math.PI / 2;
       turretSkirts.add(num);
     }
