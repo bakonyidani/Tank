@@ -87,8 +87,8 @@ const TRACK = {
   x:1.24,             // track centre: 2.88 m over the tracks, 400 mm shoes
   width:0.4,
   thick:0.06,
-  sprocket:/** @type {P2} */ ([2.52, 0.72]), sprocketR:0.35,
-  idler:/** @type {P2} */ ([-2.56, 0.7]), idlerR:0.32,
+  sprocket:/** @type {P2} */ ([2.52, 0.8]), sprocketR:0.35,
+  idler:/** @type {P2} */ ([-2.56, 0.56]), idlerR:0.32,   // sits lower than the sprocket
   groundRear:-2.02, groundFront:2.02,
   wheelR:0.235,       // 470 mm road wheels
   bogies:[-1.5, -0.5, 0.5, 1.5], pair:0.26,
@@ -108,18 +108,22 @@ function trackOutline(grow) {
     const a = (-55 + 150 * i / n) * D, r = t.sprocketR + grow;
     pts.push([t.sprocket[0] + Math.cos(a) * r, t.sprocket[1] + Math.sin(a) * r]);
   }
+  // Level top run back to the rear return roller, then angled down to the idler.
+  pts.push([t.rollers[0], t.sprocket[1] + t.sprocketR + grow]);
   for (let i = 0; i <= n; i++) {
-    const a = (85 + 150 * i / n) * D, r = t.idlerR + grow;
+    const a = (70 + 165 * i / n) * D, r = t.idlerR + grow;
     pts.push([t.idler[0] + Math.cos(a) * r, t.idler[1] + Math.sin(a) * r]);
   }
   return pts;
 }
 
-/** Height of the inside of the top run at a given forward position. @param {number} f */
+/** Height of the inside of the top run (level from the sprocket to the rear roller, then down to the idler) at a given forward position. @param {number} f */
 function topRunInner(f) {
   const t = TRACK;
-  const f0 = t.idler[0], y0 = t.idler[1] + t.idlerR, f1 = t.sprocket[0], y1 = t.sprocket[1] + t.sprocketR;
-  return y0 + (f - f0) / (f1 - f0) * (y1 - y0);
+  const top = t.sprocket[1] + t.sprocketR, fr = t.rollers[0];
+  if (f >= fr) return top;
+  const f0 = t.idler[0], y0 = t.idler[1] + t.idlerR;
+  return y0 + (f - f0) / (fr - f0) * (top - y0);
 }
 
 /** Track, sprocket, idler, 4 leaf-spring bogies of paired road wheels, 4 return rollers. @param {THREE.Group} hull @param {number} side */
@@ -146,7 +150,7 @@ function buildRunningGear(hull, side) {
   }
   for (const rf of t.rollers) add(hull, wheelGeo(0.1, 0.2, 10), M.rubber, x, topRunInner(rf) - 0.1, -rf);
   // Track guard along the full length, above the top run.
-  add(hull, new THREE.BoxGeometry(0.44, 0.02, 5.95), M.yellowDark, x, 1.15, -0.03);
+  add(hull, new THREE.BoxGeometry(0.44, 0.02, 5.95), M.yellowDark, x, 1.23, -0.03);
 }
 
 /**
@@ -224,8 +228,23 @@ export function buildPanzer4(opts = {}) {
   hull.add(profileSlab([[-2.72, 0.42], [2.5, 0.42], [2.74, 0.52], [2.93, 1.08], [2.0, 1.42], [-2.9, 1.3], [-2.9, 0.62]], 1.9, M.yellow));
   // Final drive housings at the front corners, on the sprocket axis.
   for (const s of [-1, 1]) add(hull, wheelGeo(0.2, 0.2, 12), M.yellowSoft, s * 0.98, TRACK.sprocket[1], -TRACK.sprocket[0]);
-  // Superstructure over the tracks: near-vertical 80 mm driver's plate, flat roof, short slope down at the rear.
-  hull.add(profileSlab([[-2.88, 1.14], [2.0, 1.14], [1.93, 1.76], [-2.72, 1.76], [-2.88, 1.62]], 2.6, M.yellow));
+  // Superstructure: near-vertical 80 mm driver's plate, flat roof, short slope down at the rear. Between the tracks
+  // it runs right up to the front; the sponsons over the tracks only reach out to the track centre line, and their
+  // fronts angle back at a shallow angle from the driver's plate, so at the nose nothing stands outside the tracks.
+  /** @type {P2[]} */
+  const superProfile = [[-2.88, 1.22], [2.0, 1.22], [1.93, 1.76], [-2.72, 1.76], [-2.88, 1.62]];
+  hull.add(profileSlab(superProfile, 1.9, M.yellow));
+  const SPONSON = {inner:0.95, outer:TRACK.x, setBack:0.75};
+  for (const s of [-1, 1]) {
+    const w = SPONSON.outer - SPONSON.inner;
+    const sp = profileSlab(superProfile, w, M.yellow);
+    const p = sp.geometry.attributes.position;
+    // Outer face: pull the front edge back, so the front face of the sponson angles out and back.
+    for (let i = 0; i < p.count; i++) if (p.getX(i) * s > 0 && p.getZ(i) < -1.2) p.setZ(i, p.getZ(i) + SPONSON.setBack);
+    sp.geometry.computeVertexNormals();
+    sp.position.x = s * (SPONSON.inner + w / 2);
+    hull.add(sp);
+  }
   buildRunningGear(hull, -1);
   buildRunningGear(hull, 1);
 
@@ -253,14 +272,14 @@ export function buildPanzer4(opts = {}) {
   mount(bowMg, 'bowMgMuzzle', 0, 0, -0.5, 0, MARK.bowGunner, mounts, markers);
   // Driver's and radio operator's roof hatches, up front, and a single headlight on the left guard.
   for (const s of [-1, 1]) add(hull, new THREE.BoxGeometry(0.5, 0.04, 0.44), M.yellowDark, s * 0.62, 1.78, -1.5);
-  add(hull, new THREE.CylinderGeometry(0.08, 0.08, 0.12, 10).rotateX(Math.PI / 2), M.light, -1.12, 1.28, -2.35);
-  add(hull, new THREE.CylinderGeometry(0.09, 0.09, 0.13, 10).rotateX(Math.PI / 2), M.yellowDark, -1.12, 1.28, -2.29);
+  add(hull, new THREE.CylinderGeometry(0.08, 0.08, 0.12, 10).rotateX(Math.PI / 2), M.light, -1.12, 1.36, -2.35);
+  add(hull, new THREE.CylinderGeometry(0.09, 0.09, 0.13, 10).rotateX(Math.PI / 2), M.yellowDark, -1.12, 1.36, -2.29);
 
   // Engine deck: two big access hatches with raised air cowls, intake louvres on the sides.
   for (const s of [-1, 1]) {
     add(hull, new THREE.BoxGeometry(0.9, 0.04, 1.1), M.yellowDark, s * 0.5, 1.78, 1.75);
     add(hull, new THREE.BoxGeometry(0.4, 0.1, 0.24), M.yellowDark, s * 0.5, 1.84, 1.35);
-    add(hull, new THREE.BoxGeometry(0.02, 0.22, 0.6), M.grille, s * 1.305, 1.5, 1.9);
+    add(hull, new THREE.BoxGeometry(0.02, 0.22, 0.6), M.grille, s * (TRACK.x + 0.005), 1.5, 1.9);
   }
   add(hull, new THREE.BoxGeometry(2.2, 0.03, 0.18), M.grille, 0, 1.775, 2.55);
   // Radio antenna on the right rear of the superstructure.
@@ -271,18 +290,34 @@ export function buildPanzer4(opts = {}) {
   for (const s of [-1, 1]) add(hull, new THREE.CylinderGeometry(0.07, 0.07, 0.3, 10), M.steel, -0.6 + s * 0.16, 0.7, 2.96);
   add(hull, new THREE.BoxGeometry(0.16, 0.12, 0.16), M.yellowDark, 0, 0.55, 2.96);
 
-  // Hull Schürzen: 5 mm plates hung from a rail on brackets off the superstructure side, clear of the track.
+  // Hull Schürzen: 5 mm plates hung from a rail on brackets off the sponson side, clear of the track. They run from
+  // the sprocket nearly to the idler, the rail dropping slightly toward the front, with the end plates cut up at the foot.
   {
-    const SX = 1.6, top = 1.68, h = 1.0, panels = [[1.95, 1.08], [1.08, 0.18], [0.18, -0.72], [-0.72, -1.62], [-1.62, -2.5]];
+    const SX = 1.6, h = 1.0, F = 2.55, B = -2.5;
+    /** Top of the skirt at forward position f. @param {number} f */
+    const topAt = (f) => 1.68 - 0.08 * (f - B) / (F - B);
+    /** Foot of the skirt: level in the middle, cut up toward both ends. @param {number} f */
+    const footAt = (f) => topAt(f) - h + Math.max(0, f - 1.7) / (F - 1.7) * 0.42 + Math.max(0, -1.75 - f) / (-1.75 - B) * 0.3;
+    const cuts = [F, 1.7, 0.8, -0.1, -1.0, -1.75, B];
     for (const s of [-1, 1]) {
-      add(skirts, new THREE.BoxGeometry(0.04, 0.05, 4.5), M.yellowDark, s * (SX - 0.03), top - 0.02, 0.27);   // rail
-      for (const f of [1.7, 0.6, -0.5, -1.6, -2.4]) add(skirts, new THREE.BoxGeometry(SX - 1.3, 0.04, 0.05), M.yellowDark, s * (1.3 + (SX - 1.3) / 2), top - 0.02, -f);
-      for (const [f0, f1] of panels) {
-        const p = add(skirts, new THREE.BoxGeometry(0.012, h, f0 - f1 - 0.02), M.yellow, s * SX, top - h / 2, -(f0 + f1) / 2);
+      const rail = add(skirts, new THREE.BoxGeometry(0.04, 0.05, F - B), M.yellowDark, s * (SX - 0.03), topAt((F + B) / 2) - 0.02, -(F + B) / 2);
+      rail.rotation.x = -Math.atan2(topAt(F) - topAt(B), F - B);
+      for (const f of [2.3, 1.25, 0.35, -0.55, -1.4, -2.25]) {
+        add(skirts, new THREE.BoxGeometry(SX - TRACK.x, 0.04, 0.05), M.yellowDark, s * (TRACK.x + (SX - TRACK.x) / 2), topAt(f) - 0.02, -f);
+      }
+      for (let i = 0; i < cuts.length - 1; i++) {
+        const f0 = cuts[i] - 0.01, f1 = cuts[i + 1] + 0.01;
+        /** @type {P2[]} */
+        const pts = [[f1, footAt(f1)], [f0, footAt(f0)], [f0, topAt(f0)], [f1, topAt(f1)]];
+        if (f0 > 1.7) pts.splice(1, 0, [(f0 + f1) / 2, footAt((f0 + f1) / 2)]);
+        if (f1 < -1.75) pts.splice(1, 0, [(f0 + f1) / 2, footAt((f0 + f1) / 2)]);
+        const p = profileSlab(pts, 0.012, M.yellow);
+        p.position.x = s * SX;
         p.rotation.z = s * 0.03; // hangs a touch outward at the foot
+        skirts.add(p);
       }
       const cross = crossDecal(0.5);
-      cross.position.set(s * (SX + 0.02), top - 0.42, 0.25);
+      cross.position.set(s * (SX + 0.02), topAt(-0.25) - 0.42, 0.25);
       cross.rotation.y = s * Math.PI / 2;
       skirts.add(cross);
     }
