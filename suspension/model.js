@@ -7,12 +7,10 @@ import { SHOCK, BUMP, road, shockLength } from './sim.js';
 const V2 = THREE.Vector2, TAU = Math.PI * 2;
 /** Offset (tank units) of each part when the station is pulled apart. */
 const EXPLODE = {
-  anchor: [0, 0, 0.4], bushIn: [0, 0, 0.27], spacer: [0, 0, 0.29], bushOut: [0, 0, 0.31], armSeal: [0, 0, 0.38], arm: [0, 0, 0.72], retainer: [0, 0, -0.2],
-  bar: [0, 0.42, 0], plug: [0, 0, 0.95], bump: [0, 0, 0.3], shock: [0, 0.1, 0.5], tubes: [0, 0.1, 0.62], pins: [0, 0.1, 0.74],
-  hubSeal: [0, 0, 0.8], brgIn: [0, 0, 0.9], sleeve: [0, 0, 1.0], wheel: [0, 0, 1.22], brgOut: [0, 0, 1.5], washer: [0, 0, 1.6], nut: [0, 0, 1.68], cap: [0, 0, 1.8],
+  anchor: [0, 0, 0.3], anchorBolt: [0, 0, 0.5], anchorWasher: [0, 0, -0.12], anchorNut: [0, 0, -0.2], bushIn: [0, 0, 0.27], spacer: [0, 0, 0.29], bushOut: [0, 0, 0.31], armSeal: [0, 0, 0.38], arm: [0, 0, 0.72], retainer: [0, 0, -0.2], retScrew: [0, 0, -0.32],
+  bar: [0, 0.42, 0], plug: [0, 0, 0.95], bump: [0, -0.1, 0.1], bumpWasher: [0, 0.07, 0], bumpNut: [0, 0.12, 0], shock: [0, 0.1, 0.5], tubes: [0, 0.1, 0.62], pins: [0, 0.1, 0.74],
+  hubSeal: [0, 0, 0.8], brgIn: [0, 0, 0.9], sleeve: [0, 0, 1.0], wheel: [0, 0, 1.22], brgOut: [0, 0, 1.5], washer: [0, 0, 1.6], nut: [0, 0, 1.68], cap: [0, 0, 1.8], capScrew: [0, 0, 1.95],
 };
-/** How far a part is held off its seat while you are about to fit it, where that differs. */
-const HOLD = { arm: [0, 0, 0.42], plug: [0, 0, 0.2], bump: [0, 0, 0.25], shock: [0, 0, 0.3], tubes: [0, 0, 0.2], pins: [0, 0, 0.25], hubSeal: [0, 0, 0.32], brgIn: [0, 0, 0.3], sleeve: [0, 0, 0.25], wheel: [0, 0, 0.45], brgOut: [0, 0, 0.2], washer: [0, 0, 0.15], nut: [0, 0, 0.15], cap: [0, 0, 0.18] };
 
 /** Closed (r, z) outline spun about Z, with crisp edges and round-smooth shading. */
 function spin(profile, seg = 48) {
@@ -43,6 +41,17 @@ function slab(shape, z0, z1, bevel = 0) {
   const g = new THREE.ExtrudeGeometry(shape, { depth: z1 - z0 - 2 * bevel, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelOffset: -bevel, bevelSegments: 2, curveSegments: 32 });
   g.translate(0, 0, z0 + bevel); return g;
 }
+/** Slab turned flat, so its thickness runs along Y. */
+const flat = (shape, y0, y1, x, z) => { const g = slab(shape, y0, y1); g.rotateX(-Math.PI / 2); g.translate(x, 0, z); return g; };
+/** Disc with a centre hole and a ring of six bolt holes. */
+function flange(ri, ro, at, hole) {
+  const s = new THREE.Shape(); s.absarc(0, 0, ro, 0, TAU, false);
+  if (ri) s.holes.push(circlePath(0, 0, ri));
+  for (let i = 0; i < 6; i++) s.holes.push(circlePath(at * Math.cos(i * TAU / 6), at * Math.sin(i * TAU / 6), hole));
+  return s;
+}
+/** Move a piece to place i of a ring of six. */
+const ring = (g, i, r) => { g.translate(r * Math.cos(i * TAU / 6), r * Math.sin(i * TAU / 6), 0); return g; };
 const circlePath = (x, y, r) => { const p = new THREE.Path(); p.absarc(x, y, r, 0, TAU, true); return p; };
 function teeth(n, r0, r1) {
   const s = new THREE.Shape();
@@ -76,13 +85,13 @@ export function buildRig(scene, c) {
   const hullF = new THREE.Group(), armF = new THREE.Group(), wheelF = new THREE.Group();
   root.add(hullF); hullF.add(armF); armF.add(wheelF); wheelF.position.x = -A;
 
-  /** @type {Record<string, {groups: THREE.Group[], meshes: THREE.Mesh[]}>} */
+  /** Groups carry userData.slot, the piece they belong to. @type {Record<string, {groups: THREE.Group[], meshes: THREE.Mesh[]}>} */
   const parts = {};
-  /** Add a solid to a part. `clip` = sliced in section view. */
-  function put(id, frame, geo, material, clip = true) {
+  /** Add a solid to a part. `clip` = sliced in section view, `slot` = which of several equal pieces. */
+  function put(id, frame, geo, material, clip = true, slot = 0) {
     const p = parts[id] ??= { groups: [], meshes: [] };
-    let gr = p.groups.find(x => x.parent === frame);
-    if (!gr) { gr = new THREE.Group(); frame.add(gr); p.groups.push(gr); }
+    let gr = p.groups.find(x => x.parent === frame && x.userData.slot === slot);
+    if (!gr) { gr = new THREE.Group(); gr.userData.slot = slot; frame.add(gr); p.groups.push(gr); }
     if (clip && material !== primerGhost) {
       // Sliced and whole parts must not share a material, so sliced ones use a twin.
       if (!material.userData.twin) { const tw = material.clone(); tw.userData = { cutColor: material.userData.cutColor }; mats.push(tw); material.userData.twin = tw; }
@@ -106,17 +115,25 @@ export function buildRig(scene, c) {
   // Hull: near side plate with the housing, belly plate, far side plate.
   const yHi = A * SHOCK.uy + 0.1, plate = new THREE.Shape();
   plate.moveTo(-0.62, -0.17); plate.lineTo(0.4, -0.17); plate.lineTo(0.4, 0.2); plate.lineTo(0.12, yHi); plate.lineTo(-0.44, yHi); plate.lineTo(-0.62, 0.3); plate.closePath();
-  plate.holes.push(circlePath(0, 0, 0.0855));
+  plate.holes.push(circlePath(0, 0, 0.0855), circlePath(A * SHOCK.ux, A * SHOCK.uy, 0.0132));
   put('hull', hullF, slab(plate, -0.03, 0), primerGhost);
   put('hull', hullF, spin(tube(0.0655, 0.085, -0.22, 0.02)), primer);
   const belly = new THREE.BoxGeometry(1.02, 0.025, LB + 0.09); belly.translate(-0.11, -0.158, -0.03 - (LB + 0.09) / 2);
   put('hull', hullF, belly, primer, false);
-  const far = new THREE.Shape(); far.moveTo(-0.62, -0.17); far.lineTo(0.4, -0.17); far.lineTo(0.4, 0.2); far.lineTo(-0.62, 0.2); far.closePath(); far.holes.push(circlePath(0, 0, 0.07));
+  const far = new THREE.Shape(); far.moveTo(-0.62, -0.17); far.lineTo(0.4, -0.17); far.lineTo(0.4, 0.2); far.lineTo(-0.62, 0.2); far.closePath(); 
+  for (let i = 0; i < 6; i++) far.holes.push(circlePath(0.09 * Math.cos(i * TAU / 6), 0.09 * Math.sin(i * TAU / 6), 0.0088));
   put('hull', hullF, slab(far, -LB - 0.15, -LB - 0.12), primer, false);
 
-  // Anchor: flanged socket on the far plate.
-  put('anchor', hullF, spin([[0.0395, -LB - 0.12], [0.115, -LB - 0.12], [0.115, -LB - 0.1], [0.062, -LB - 0.095], [0.062, -LB - 0.01], [0.0395, -LB - 0.01]]), cast, false);
-  for (let i = 0; i < 6; i++) { const b = slab(hex(0.013), -LB - 0.1, -LB - 0.085); b.translate(0.09 * Math.cos(i * TAU / 6), 0.09 * Math.sin(i * TAU / 6), 0); put('anchor', hullF, b, steel, false); }
+  // Anchor: flanged socket on the inside of the far plate, with its bolts, washers and nuts.
+  put('anchor', hullF, slab(flange(0.0395, 0.115, 0.09, 0.0088), -LB - 0.12, -LB - 0.1), cast, false);
+  put('anchor', hullF, spin(tube(0.0395, 0.062, -LB - 0.1, -LB - 0.01)), cast, false);
+  for (let i = 0; i < 6; i++) {
+    put('anchorBolt', hullF, ring(slab(hex(0.014), -LB - 0.0998, -LB - 0.087), i, 0.09), steel, false, i);
+    put('anchorBolt', hullF, ring(spin([[0, -LB - 0.175], [0.008, -LB - 0.175], [0.008, -LB - 0.1], [0, -LB - 0.1]], 20), i, 0.09), steel, false, i);
+    put('anchorWasher', hullF, ring(spin(tube(0.0085, 0.0165, -LB - 0.1535, -LB - 0.1501), 28), i, 0.09), bronze, false, i);
+    const s = hex(0.014); s.holes.push(circlePath(0, 0, 0.0081));
+    put('anchorNut', hullF, ring(slab(s, -LB - 0.1665, -LB - 0.1537), i, 0.09), dark, false, i);
+  }
 
   put('bushIn', hullF, spin(tube(0.053, 0.065, -0.21, -0.145)), bronze);
   put('bushOut', hullF, spin(tube(0.053, 0.065, -0.065, -0.004)), bronze);
@@ -124,12 +141,16 @@ export function buildRig(scene, c) {
   put('armSeal', hullF, spin([[0.053, 0.004], [0.065, 0], [0.065, 0.018], [0.058, 0.018], [0.057, 0.008], [0.053, 0.012]]), sealM);
 
   // Swing arm: pivot tube, web, spindle.
-  put('arm', armF, spin(tube(0.0395, 0.0525, -0.235, 0.05)), cast);
-  const web = link(0, 0.088, -A, 0.066); web.holes.push(circlePath(0, 0, 0.0395));
+  put('arm', armF, spin(tube(0.0395, 0.0525, -0.2, 0.05)), cast);
+  put('arm', armF, slab(flange(0.0395, 0.0525, 0.046, 0.0042), -0.222, -0.2), cast);
+  const web = link(0, 0.088, -A, 0.066); web.holes.push(circlePath(0, 0, 0.0395), circlePath(-A * SHOCK.arm, 0, 0.0132));
   put('arm', armF, slab(web, 0.05, 0.112, 0.006), cast);
   put('arm', wheelF, spin([[0, 0.112], [0.05, 0.112], [0.05, 0.2], [0.0375, 0.2], [0.0375, 0.345], [0.03, 0.345], [0.03, 0.385], [0, 0.385]]), cast);
-  put('retainer', armF, spin(tube(0.053, 0.08, -0.236, -0.222)), steel);
-  for (let i = 0; i < 6; i++) { const b = slab(hex(0.007), -0.243, -0.2362); b.translate(0.067 * Math.cos(i * TAU / 6), 0.067 * Math.sin(i * TAU / 6), 0); put('retainer', armF, b, dark); }
+  put('retainer', armF, slab(flange(0.0395, 0.08, 0.046, 0.0045), -0.23, -0.2222), bronze);
+  for (let i = 0; i < 6; i++) {
+    put('retScrew', armF, ring(slab(hex(0.0068), -0.2362, -0.2302), i, 0.046), dark, true, i);
+    put('retScrew', armF, ring(spin([[0, -0.2302], [0.004, -0.2302], [0.004, -0.204], [0, -0.204]], 16), i, 0.046), steel, true, i);
+  }
 
   // Torsion bar. The vertex shader twists it, painted lines show the twist, red shows the stress.
   const seg = 90, bg = new THREE.CylinderGeometry(D / 2, D / 2, LB, 40, seg, false); bg.rotateX(Math.PI / 2); bg.translate(0, 0, -LB / 2);
@@ -153,17 +174,22 @@ export function buildRig(scene, c) {
   // Bump stop: a steel bracket on the hull, and the rubber that is the part.
   const stopF = new THREE.Group(); stopF.rotation.z = BUMP; hullF.add(stopF);
   const sx = -A * 0.42, hw = 0.079;
-  const br = new THREE.BoxGeometry(0.13, 0.022, 0.12); br.translate(sx, hw + 0.08, 0.06); put('hull', stopF, br, primer);
-  const rib = new THREE.BoxGeometry(0.02, 0.07, 0.1); rib.translate(sx, hw + 0.125, 0.05); put('hull', stopF, rib, primer);
+  const bs = new THREE.Shape(); bs.moveTo(-0.065, -0.06); bs.lineTo(0.065, -0.06); bs.lineTo(0.065, 0.06); bs.lineTo(-0.065, 0.06); bs.closePath(); bs.holes.push(circlePath(0, -0.02, 0.0078));
+  put('hull', stopF, flat(bs, hw + 0.069, hw + 0.085, sx, 0.06), primer);
+  for (const dx of [-0.052, 0.052]) { const rib = new THREE.BoxGeometry(0.014, 0.07, 0.1); rib.translate(sx + dx, hw + 0.12, 0.05); put('hull', stopF, rib, primer); }
   const rg = new THREE.CylinderGeometry(0.048, 0.03, 0.066, 28); rg.translate(sx, hw + 0.035, 0.08); put('bump', stopF, rg, rubber);
+  const disc = r => { const s = new THREE.Shape(); s.absarc(0, 0, r, 0, TAU, false); return s; };
+  put('bump', stopF, flat(disc(0.007), hw + 0.06, hw + 0.11, sx, 0.08), steel);
+  const ws = disc(0.0165); ws.holes.push(circlePath(0, 0, 0.0075)); put('bumpWasher', stopF, flat(ws, hw + 0.0852, hw + 0.0885, sx, 0.08), bronze);
+  const ns = hex(0.014); ns.holes.push(circlePath(0, 0, 0.0072)); put('bumpNut', stopF, flat(ns, hw + 0.0887, hw + 0.101, sx, 0.08), dark);
 
   // Shock mounts and the shock, drawn along its own Y axis.
   const zS = 0.158, ux = A * SHOCK.ux, uy = A * SHOCK.uy, lx = -A * SHOCK.arm;
   const pin = z0 => [[0, z0], [0.013, z0], [0.013, 0.188], [0.022, 0.188], [0.022, 0.2], [0, 0.2]];
-  const p1 = spin(pin(0.0)); p1.translate(ux, uy, 0); put('pins', hullF, p1, dark);
-  const p2 = spin(pin(0.112)); p2.translate(lx, 0, 0); put('pins', armF, p2, dark);
+  const p1 = spin(pin(-0.028)); p1.translate(ux, uy, 0); put('pins', hullF, p1, dark);
+  const p2 = spin(pin(0.056)); p2.translate(lx, 0, 0); put('pins', armF, p2, dark, true, 1);
   const t1 = spin(tube(0.0135, 0.019, 0.13, 0.187)); t1.translate(ux, uy, 0); put('tubes', hullF, t1, tubeM);
-  const t2 = spin(tube(0.0135, 0.019, 0.13, 0.187)); t2.translate(lx, 0, 0); put('tubes', armF, t2, tubeM);
+  const t2 = spin(tube(0.0135, 0.019, 0.13, 0.187)); t2.translate(lx, 0, 0); put('tubes', armF, t2, tubeM, true, 1);
   const shUp = new THREE.Group(), shLo = new THREE.Group(); hullF.add(shUp, shLo);
   shUp.position.set(ux, uy, 0); shLo.position.set(lx, 0, 0);
   const minLen = shockLength(A, BUMP - 0.18);
@@ -194,18 +220,22 @@ export function buildRig(scene, c) {
   for (let i = 0; i < 10; i++) { const b = slab(hex(0.011), 0.3502, 0.364), a = i / 10 * TAU; b.translate(wr(0.13) * Math.cos(a), wr(0.13) * Math.sin(a), 0); put('wheel', roll, b, steel, false); }
   put('washer', wheelF, spin(tube(0.0305, 0.056, 0.3455, 0.35)), bronze);
   const nutS = hex(0.05); nutS.holes.push(circlePath(0, 0, 0.0303)); put('nut', wheelF, slab(nutS, 0.3505, 0.376), steel);
-  put('cap', roll, spin([[0.06, 0.351], [0.085, 0.351], [0.085, 0.36], [0.068, 0.363], [0.063, 0.392], [0.045, 0.402], [0, 0.404], [0, 0.398], [0.043, 0.396], [0.057, 0.388]]), capM);
+  put('cap', roll, slab(flange(0.06, 0.0875, 0.0785, 0.0037), 0.3505, 0.3595), capM);
+  put('cap', roll, spin([[0.06, 0.3596], [0.067, 0.3596], [0.063, 0.392], [0.045, 0.402], [0, 0.404], [0, 0.398], [0.043, 0.396], [0.057, 0.388]]), capM);
+  for (let i = 0; i < 6; i++) {
+    put('wheel', roll, ring(slab(disc(0.0036), 0.3501, 0.3503), i, 0.0785), dark, false); // tapped hole
+    put('capScrew', roll, ring(slab(hex(0.0066), 0.3597, 0.365), i, 0.0785), steel, true, i);
+    put('capScrew', roll, ring(slab(disc(0.0033), 0.3505, 0.3597), i, 0.0785), steel, true, i);
+  }
 
-  // Test rig: moving road and two guide posts.
+  // Test rig: moving road.
   const nR = 150, x0 = -1.5, x1 = 1.1, roadG = new THREE.BufferGeometry(), rp = new Float32Array((nR + 1) * 4 * 3), rc = new Float32Array((nR + 1) * 4 * 3), ri = [];
   for (let i = 0; i < nR; i++) { const b = i * 4; ri.push(b, b + 1, b + 4, b + 1, b + 5, b + 4, b + 2, b + 6, b + 3, b + 3, b + 6, b + 7); }
   roadG.setIndex(ri); roadG.setAttribute('position', new THREE.BufferAttribute(rp, 3)); roadG.setAttribute('color', new THREE.BufferAttribute(rc, 3));
   const roadMesh = new THREE.Mesh(roadG, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, flatShading: true })); roadMesh.receiveShadow = true; roadMesh.frustumCulled = false; root.add(roadMesh);
-  const postM = mat('#77776f', { roughness: 0.7 });
-  for (const z of [-0.35, -LB + 0.2]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 2, 20), postM); p.position.set(-0.55, 0.7, z); root.add(p); }
 
-  const rig = { root, hullF, armF, wheelF, roll, parts, stopF, barU, headNear, headFar, shUp, shLo, roadG, nR, x0, x1, cut, A, LB, s, clipMats, primerGhost, roadMesh, uy, ux, lx, cutList, noCut, mats };
-  for (const [id, p] of Object.entries(parts)) for (const gr of p.groups) { gr.userData.id = id; gr.userData.k = 0; }
+  const rig = { root, hullF, armF, wheelF, roll, parts, stopF, barU, headNear, headFar, shUp, shLo, roadG, nR, x0, x1, cut, A, LB, s, clipMats, primerGhost, roadMesh, uy, ux, lx, cutList, noCut, mats, /** @type {THREE.Mesh[]} */ targets: [] };
+  for (const [id, p] of Object.entries(parts)) for (const gr of p.groups) gr.userData.id = id;
   return rig;
 }
 
@@ -228,7 +258,7 @@ export function setLook(rig, section, ghost) {
 const tmpN = new THREE.Vector3();
 /** Pose the rig from the simulation state.
  * @param {Rig} rig @param {any} S @param {any} c
- * @param {{pull: Record<string, number>, spread: number, springOn: boolean, stress: number}} o */
+ * @param {{spread: number, springOn: boolean, stress: number}} o */
 export function poseRig(rig, S, c, o) {
   const { s, hullF, armF, roll } = rig;
   hullF.position.y = S.z / s; armF.rotation.z = S.th; 
@@ -244,16 +274,37 @@ export function poseRig(rig, S, c, o) {
   const an = Math.atan2(px - rig.ux, -(py - rig.uy)); rig.shUp.rotation.z = an; rig.shLo.rotation.z = an;
   // Pulled-apart offsets.
   for (const id in rig.parts) {
-    if (!EXPLODE[id]) continue;
-    const held = (o.pull[id] ?? 0) > o.spread, k = held ? o.pull[id] : o.spread, e = held && HOLD[id] || EXPLODE[id];
-    for (const gr of rig.parts[id].groups) {
-      if (id === 'bar' && held) gr.position.set(0, 0, k * (rig.LB + 0.35)); // slides in through the arm
-      else gr.position.set(e[0] * k, e[1] * k, e[2] * k);
-    }
+    const e = EXPLODE[id]; if (!e) continue;
+    for (const gr of rig.parts[id].groups) gr.position.set(e[0] * o.spread, e[1] * o.spread, e[2] * o.spread);
   }
   // Section plane: contains both axles, keeps the lower half.
   tmpN.set(Math.sin(S.th), -Math.cos(S.th), 0);
   rig.cut.setFromNormalAndCoplanarPoint(tmpN, hullF.getWorldPosition(new THREE.Vector3()));
+}
+
+const inv = new THREE.Quaternion();
+/** Shift one piece off its seat by a world vector. @param {Rig} rig @param {string} id @param {number} slot @param {THREE.Vector3} off */
+export function shiftPiece(rig, id, slot, off) {
+  for (const gr of rig.parts[id].groups) if (gr.userData.slot === slot) gr.position.copy(off).applyQuaternion(/** @type {any} */ (gr.parent).getWorldQuaternion(inv).invert());
+}
+
+/** World box round one seated piece. Call with the rig posed and nothing shifted. */
+export function pieceBox(rig, id, slot) {
+  const box = new THREE.Box3(), one = new THREE.Box3();
+  for (const m of rig.parts[id].meshes) if (m.parent.userData.slot === slot) { m.updateWorldMatrix(true, false); if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); box.union(one.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld)); }
+  return box;
+}
+
+const aim = new THREE.MeshBasicMaterial({ color: '#ffb400', transparent: true, opacity: 0.38, depthTest: false, depthWrite: false });
+/** Yellow outlines where the piece in hand can go.
+ * @param {Rig} rig @param {string} id @param {number[]} slots */
+export function showTargets(rig, id, slots) {
+  for (const m of rig.targets) m.removeFromParent();
+  rig.targets.length = 0;
+  if (id) for (const m of rig.parts[id].meshes) if (slots.includes(m.parent.userData.slot)) {
+    // Hung on the frame, not on the piece, so it stays put while the piece moves.
+    const g = new THREE.Mesh(m.geometry, aim); g.renderOrder = 9; g.raycast = () => {}; m.parent.parent.add(g); rig.targets.push(g);
+  }
 }
 
 const glow = new THREE.MeshStandardMaterial({ color: '#ffc21a', emissive: '#b87a00', roughness: 0.6, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false });

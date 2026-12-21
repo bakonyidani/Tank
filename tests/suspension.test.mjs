@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeSetup, makeSim, placeSim, statics, step, DT, PRESETS, G_STEEL } from '../suspension/sim.js';
-import { PARTS, offered, validOrder } from '../suspension/parts.js';
+import { PIECES, offered, validOrder, freeSlots } from '../suspension/parts.js';
 
 function run(c, secs, lift = 0, each = undefined) {
   const S = makeSim(), q = statics(c); placeSim(S, c, lift);
@@ -48,15 +48,21 @@ test('the default station survives its worst road', () => {
   const c = makeSetup('tank'); c.speed = 70; c.height = 0.4;
   for (const r of ['wash', 'logs', 'rough', 'ditch']) { c.road = r; assert.ok(Number.isFinite(run(c, 20).z), r); }
 });
-test('every part can be fitted, always from one or two choices', () => {
+test('every piece can be fitted, fasteners straight after their part', () => {
   for (const pick of [0, 1]) {
-    const on = ['hull'];
-    while (on.length < PARTS.length) { const o = offered(on); assert.ok(o.length === 1 || o.length === 2, on.join()); on.push(o[Math.min(pick, o.length - 1)].id); }
+    const on = ['hull:0'];
+    while (offered(on).length) {
+      const o = offered(on), p = o[Math.min(pick, o.length - 1)];
+      assert.ok(o.length <= 2);
+      on.push(`${p.id}:${freeSlots(on, p.id).at(-pick)}`);
+      if (p.id === 'anchor') assert.deepEqual(offered(on).map(x => x.id), ['anchorBolt']);
+    }
+    assert.equal(on.length, PIECES + 1);
     assert.deepEqual(validOrder(on), on);
-    assert.equal(offered(on).length, 0);
   }
 });
 test('a damaged saved order is cut back to its valid start', () => {
-  assert.deepEqual(validOrder(['hull', 'anchor', 'wheel', 'arm']), ['hull', 'anchor']);
-  assert.deepEqual(validOrder(null), ['hull']);
+  assert.deepEqual(validOrder(['hull:0', 'anchor:0', 'wheel:0', 'arm:0']), ['hull:0', 'anchor:0']);
+  assert.deepEqual(validOrder(['hull:0', 'anchor:0', 'anchorBolt:9']), ['hull:0', 'anchor:0']);
+  assert.deepEqual(validOrder(null), ['hull:0']);
 });

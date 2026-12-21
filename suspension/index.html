@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Torsion bar bench</title>
-<meta name="claude:search" content="Interactive 3D test bench for a tracked vehicle's torsion bar suspension. In Assembled mode you run the wheel over bumps, watch the bar twist and step through every part. In Assembly mode you start from a bare hull section and fit the parts one by one in the right order. Has a section view and a live chart. Also a mechanical simulator or assembly puzzle.">
+<meta name="claude:search" content="Interactive 3D test bench for a tracked vehicle's torsion bar suspension. In Assembled mode you run the wheel over bumps, watch the bar twist and step through every part. In Assembly mode you start from a bare hull section and drag the parts, bolts, washers and nuts into place by hand in the right order. Has a section view and a live chart. Also a mechanical simulator or assembly puzzle.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600&display=swap">
 <style>
@@ -47,6 +47,7 @@ aside{background:var(--red);color:var(--pale);display:flex;flex-direction:column
 #tray button{background:var(--deep);min-height:56px;line-height:1.2;border:2px solid transparent}
 #tray button[aria-pressed=true]{border-color:var(--yel)}
 #count{font-weight:600}
+#ready[hidden]{display:none}
 #done{margin:0;padding:0 0 0 26px;color:var(--soft)}
 #done button{background:none;padding:0 6px;color:var(--pale);font-weight:400}
 .road{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
@@ -94,7 +95,7 @@ dt{color:var(--soft)}dd{margin:0;font-weight:600;text-align:right;font-variant-n
   <section class="pane" id="p-build" hidden>
     <p id="count"></p>
     <div id="tray"></div>
-    <div class="act"><button id="fit" class="go"></button></div>
+    <div class="act" id="ready"><button id="fit" class="go">Run it</button></div>
     <div class="info" id="binfo"></div>
     <div class="act"><button id="undo">Take last one off</button><button id="again">Start over</button></div>
     <ol id="done"></ol>
