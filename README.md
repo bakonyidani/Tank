@@ -18,6 +18,7 @@ Plain JS, no build step, JSDoc types, no classes. Three.js from a CDN is the onl
 - `js/world.js` – the test field: props to the south, a firing range to the north with a tank hulk and a truck at each range from 200 m to 2.5 km.
 - `js/map.js` – commander's map: the test field as a 1:25,000 sheet with grid, contours, grease-pencil overlay.
 - `js/orientation.js` – top-down hull/turret orientation icon.
+- `suspension/` – torsion bar bench, separate from the game: assemble one wheel station part by part and run it over bumps (`sim.js` physics, `parts.js` parts list, `model.js` 3D model, `main.js` page).
 - `periscope/` – first experiment: gyro-driven periscope.
 
 Tests: `node --test` from the repo root (Node 22, no packages).
