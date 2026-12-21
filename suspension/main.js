@@ -15,7 +15,7 @@ const c = makeSetup('tank'), S = makeSim(), still = makeSim();
 let running = !calm, slow = false, section = false, ghost = true, spreadOn = false, spread = 0;
 /** Part shown in Assembled mode, '' for none. */ let shownPart = '';
 /** Pieces fitted so far in Assembly mode, in order. */ let built = ['hull:0'];
-/** Part in hand, or a fitted part being looked at, in Assembly mode. */ let held = '', inspect = '';
+/** Part in hand in Assembly mode. */ let held = '';
 
 // Saved in this browser only.
 try {
@@ -54,7 +54,7 @@ const goal = { on: false, pos: new THREE.Vector3(), at: new THREE.Vector3() };
 const HUB = ['hubSeal', 'brgIn', 'sleeve', 'wheel', 'brgOut', 'washer', 'nut', 'cap'];
 /** Views that frame a part being fitted or looked at. */
 const VIEW = { anchor: 'anchor', anchorBolt: 'flange', anchorWasher: 'outside', anchorNut: 'outside', anchorPin: 'outside', retainer: 'inside', retScrew: 'inside', arm: 'arm', bar: 'slide',
-  shock: 'side', tubes: 'side', pins: 'side', bump: 'stop', bumpWasher: 'stop', bumpNut: 'stop', bumpPin: 'stop', wheel: 'wheel', capScrew: 'cap' };
+  bracket: 'mount', brWasher: 'mount', brScrew: 'mount', inSeal: 'side', tubes: 'side', shock: 'side', outSeal: 'side', shWasher: 'side', shNut: 'side', shPin: 'side', bump: 'stop', bumpWasher: 'stop', bumpNut: 'stop', bumpPin: 'stop', wheel: 'wheel', capScrew: 'cap' };
 const viewOf = id => HUB.includes(id) ? 'hub' : VIEW[id] ?? 'housing';
 function look(name) {
   const P = mode === 'run' ? S : still, wide = Math.max(1, 1.25 / camera.aspect), z = P.z, wx = -c.a * Math.cos(P.th), wy = z - c.a * Math.sin(P.th);
@@ -71,6 +71,7 @@ function look(name) {
   if (name === 'wheel') set(wx, wy, 0.4, 0.8, 0.4, 0.9, 2.9);
   if (name === 'cap') set(wx, wy, 0.35, 0.35, 0.3, 1, 0.8);
   if (name === 'stop') set(-0.21, z + 0.16, 0.08, 0.35, 0.55, 1, 1);
+  if (name === 'mount') set(-0.2, z + 0.48, 0.05, 0.5, 0.3, 1, 0.85);
   if (name === 'housing') set(-0.05, z, 0.12, 0.75, 0.4, 1, 1.6);
   if (name === 'inside') set(0, z, -0.24, 0.5, 0.45, -1, 0.9);
   if (name === 'slide') set(-0.1, z - 0.05, 0.3, 1, 0.45, 0.45, 5);
@@ -84,21 +85,20 @@ new ResizeObserver(() => {
   if (!sized) { sized = true; look('all'); camera.position.copy(goal.pos); orbit.target.copy(goal.at); }
 }).observe(view);
 
-// Tap a part in the picture to read about it.
-const ray = new THREE.Raycaster(), pt = new THREE.Vector2(); let downAt = [0, 0], wasDrag = false;
+// In Assembled mode, tap a part in the picture to read about it.
+const ray = new THREE.Raycaster(), pt = new THREE.Vector2(); let downAt = [0, 0];
 const visibleUp = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
 renderer.domElement.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
 renderer.domElement.addEventListener('pointerup', e => {
-  if (wasDrag || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
+  if (mode === 'build' || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
   const r = renderer.domElement.getBoundingClientRect();
   pt.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); ray.setFromCamera(pt, camera);
   for (const h of ray.intersectObject(rig.root, true)) {
     const id = h.object.userData.part;
-    if (!id || !h.object.visible || (mode === 'build' && !visibleUp(h.object))) continue;
-    if (mode === 'run' && ghost && /** @type {any} */ (h.object).material === rig.primerGhost) continue;
-    if (mode === 'run' && section && h.object.userData.cap && rig.cut.distanceToPoint(h.point) < 0) continue;
-    if (mode === 'run') showPart(id); else { inspect = id === held ? '' : id; drawBuild(); }
-    return;
+    if (!id || !h.object.visible) continue;
+    if (ghost && /** @type {any} */ (h.object).material === rig.primerGhost) continue;
+    if (section && h.object.userData.cap && rig.cut.distanceToPoint(h.point) < 0) continue;
+    showPart(id); return;
   }
 });
 
@@ -123,7 +123,7 @@ function setMode(m) {
 $('t-run').onclick = () => setMode('run');
 $('t-build').onclick = () => setMode('build');
 /** Assembly mode always shows a solid, uncut hull. */
-function applyLook() { setLook(rig, mode === 'run' && section, mode === 'run' && ghost); highlight(rig, mode === 'run' ? shownPart : inspect); }
+function applyLook() { setLook(rig, mode === 'run' && section, mode === 'run' && ghost); highlight(rig, mode === 'run' ? shownPart : ''); }
 
 // ---------- Assembled: views and parts ----------
 function setSpread(on) { spreadOn = on; press('v-spread', on); if (on) setSection(false); look(on ? 'spread' : 'all'); }
@@ -147,22 +147,21 @@ $('foll').onclick = () => stepPart(1);
 $('cur').onclick = () => shownPart ? showPart('') : stepPart(1);
 
 // ---------- Assembly: the panel ----------
-function pickUp(id) { held = id; inspect = ''; at.copy(REST[id] ?? REST.any); drawBuild(); if (id && mode === 'build') look(viewOf(id)); }
+function pickUp(id) { held = id; at.copy(REST[id] ?? REST.any); drawBuild(); if (id && mode === 'build') look(viewOf(id)); }
 const firstOffer = () => offered(built)[0]?.id ?? '';
 function drawBuild() {
   const next = offered(built), done = built.length - 1, p1 = next[0];
   if (!next.some(p => p.id === held)) held = p1?.id ?? '';
   const tip = next.length > 1 ? 'Pick either one, then drag it to its yellow outline.' : p1?.n > 1 ? `Drag it to any yellow outline: ${countOf(built, p1.id)} of ${p1.n} on.` : 'Drag it to its yellow outline.';
   $('count').textContent = p1 ? `${done} of ${PIECES} pieces fitted. ${tip}` : 'All pieces are on.';
-  $('tray').innerHTML = next.map(p => `<button id="n-${p.id}" aria-pressed="${p.id === held && !inspect}">${p.name}</button>`).join('');
+  $('tray').innerHTML = next.map(p => `<button id="n-${p.id}" aria-pressed="${p.id === held}">${p.name}</button>`).join('');
   for (const p of next) $(`n-${p.id}`).onclick = () => pickUp(p.id);
-  const about = inspect || held; $('binfo').hidden = !about; if (about) $('binfo').innerHTML = infoHtml(partById(about));
+  $('binfo').hidden = !held; if (held) $('binfo').innerHTML = infoHtml(partById(held));
   $('ready').hidden = !!held;
   $('undo').disabled = $('again').disabled = !done;
   const on = PARTS.filter(p => countOf(built, p.id)).sort((a, b) => built.findIndex(x => x.startsWith(a.id + ':')) - built.findIndex(x => x.startsWith(b.id + ':')));
-  $('done').innerHTML = on.map(p => `<li><button id="d-${p.id}">${p.name}${p.n > 1 ? `, ${countOf(built, p.id)} of ${p.n}` : ''}</button></li>`).join('');
-  for (const p of on) $(`d-${p.id}`).onclick = () => { inspect = inspect === p.id ? '' : p.id; drawBuild(); };
-  if (mode === 'build') { highlight(rig, inspect); showTargets(rig, going ? '' : held, held ? freeSlots(built, held) : []); }
+  $('done').innerHTML = on.map(p => `<li>${p.name}${p.n > 1 ? `, ${countOf(built, p.id)} of ${p.n}` : ''}</li>`).join('');
+  if (mode === 'build') showTargets(rig, going ? '' : held, held ? freeSlots(built, held) : []);
 }
 $('fit').onclick = () => setMode('run');
 $('undo').onclick = () => { if (built.length < 2) return; going = null; const id = /** @type {string} */ (built.pop()).split(':')[0]; save(); pickUp(id); };
@@ -172,7 +171,8 @@ $('again').onclick = () => { going = null; built = ['hull:0']; save(); pickUp(fi
 /** Direction and distance a piece travels to get home, in metres. Y follows the tilted bump stop bracket. */
 const APPROACH = { anchor: [0, 0, 0.3], anchorBolt: [0, 0, 0.13], anchorWasher: [0, 0, -0.07], anchorNut: [0, 0, -0.08], anchorPin: [0.045, 0, 0], retainer: [0, 0, -0.12], retScrew: [0, 0, -0.07],
   bushIn: [0, 0, 0.35], spacer: [0, 0, 0.28], bushOut: [0, 0, 0.2], snapRing: [0, 0, 0.15], armSeal: [0, 0, 0.12], arm: [0, 0, 0.36], bar: [0, 0, c.L + 0.25], plug: [0, 0, 0.12],
-  bump: [0, -0.09, 0], bumpWasher: [0, 0.08, 0], bumpNut: [0, 0.09, 0], bumpPin: [0, 0, 0.06], shock: [0, 0, 0.18], tubes: [0, 0, 0.12], pins: [0, 0, 0.2],
+  bump: [0, -0.09, 0], bumpWasher: [0, 0.08, 0], bumpNut: [0, 0.09, 0], bumpPin: [0, 0, 0.06], bracket: [0, 0, 0.15], brWasher: [0, 0, 0.07], brScrew: [0, 0, 0.08],
+  inSeal: [0, 0, 0.12], tubes: [0, 0, 0.12], shock: [0, 0, 0.15], outSeal: [0, 0, 0.07], shWasher: [0, 0, 0.07], shNut: [0, 0, 0.07], shPin: [0.06, 0, 0],
   hubSeal: [0, 0, 0.27], brgIn: [0, 0, 0.25], sleeve: [0, 0, 0.22], wheel: [0, 0, 0.35], brgOut: [0, 0, 0.12], washer: [0, 0, 0.09], nut: [0, 0, 0.09], cap: [0, 0, 0.12], capScrew: [0, 0, 0.06] };
 /** Where a loose piece waits, as a share of the picture from its centre. */
 const REST = { any: new THREE.Vector2(-0.52, -0.3), anchor: new THREE.Vector2(-0.5, 0.2), bar: new THREE.Vector2(-0.2, -0.5), wheel: new THREE.Vector2(-0.5, -0.05) };
@@ -184,6 +184,7 @@ for (const p of PARTS) SPOT[p.id] = Array.from({ length: p.n }, (_, i) => {
   const b = pieceBox(rig, p.id, i), seat = b.getCenter(new THREE.Vector3()), a = new THREE.Vector3(...(APPROACH[p.id] ?? [0, 0, 0]));
   if (p.id === 'bar') seat.z = b.min.z; // you hold the bar by the end that goes in
   if (p.id === 'anchorPin') a.applyAxisAngle(new THREE.Vector3(0, 0, 1), i * Math.PI / 3); // slides in towards the bar axis
+  if (p.id === 'shPin' && i === 1) a.applyAxisAngle(new THREE.Vector3(0, 0, 1), still.th); // the lower one lies along the arm
   if (a.y && p.of === 'bump' || p.id === 'bump') a.applyQuaternion(rig.stopF.getWorldQuaternion(new THREE.Quaternion()));
   // Parts handled inside the hull must not sink through its floor.
   const low = INSIDE.includes(p.id) ? still.z - 0.142 + (b.max.y - b.min.y) / 2 : -1;
@@ -221,7 +222,6 @@ const canvas = renderer.domElement;
 function drop() { if (drag && canvas.hasPointerCapture(drag.pid)) canvas.releasePointerCapture(drag.pid); drag = null; orbit.enabled = true; view.style.cursor = ''; }
 // Capture phase, so that a grab is decided before the orbit control sees the finger.
 view.addEventListener('pointerdown', e => {
-  wasDrag = false;
   if (mode !== 'build' || !held || going || drag || e.target !== canvas) return;
   const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
   px(grip, v1); let hit = Math.hypot(x - v1.x, y - v1.y) < 48;
@@ -230,7 +230,7 @@ view.addEventListener('pointerdown', e => {
     hit = ray.intersectObjects(rig.parts[held].meshes.filter(visibleUp), false).length > 0;
   }
   if (!hit) return;
-  orbit.enabled = false; goal.on = false; wasDrag = true; inspect = ''; drag = { pid: e.pointerId, dx: v1.x - x, dy: v1.y - y };
+  orbit.enabled = false; goal.on = false; drag = { pid: e.pointerId, dx: v1.x - x, dy: v1.y - y };
   canvas.setPointerCapture(e.pointerId); view.style.cursor = 'grabbing';
 }, true);
 view.addEventListener('pointermove', e => {
@@ -338,14 +338,14 @@ function frame(dt) {
   if (!run) moveLoose(dt);
   for (const p of PARTS) for (const gr of rig.parts[p.id].groups) gr.visible = run || built.includes(`${p.id}:${gr.userData.slot}`) || (p.id === held && !going && gr.userData.slot === handSlot);
   // Split pins are straight in the hand and bent open once home.
-  for (const id of ['anchorPin', 'bumpPin']) for (const m of rig.parts[id].meshes) {
+  for (const id of ['anchorPin', 'bumpPin', 'shPin']) for (const m of rig.parts[id].meshes) {
     const x = `${id}:${m.parent.userData.slot}`, home = run || (built.includes(x) && !(going && x === `${going.id}:${going.slot}`));
     m.visible = m.userData.bent === home;
   }
   rig.roadMesh.visible = run && spread < 0.2; if (rig.roadMesh.visible) poseRoad(rig, P, c);
 
   renderer.render(scene, camera);
-  placeTag(run ? shownPart : inspect || (going || drag ? '' : held), handSlot);
+  placeTag(run ? shownPart : going || drag ? '' : held, handSlot);
   if (!run) return;
   slowDraw += dt;
   if (slowDraw > 0.12) { slowDraw = 0; drawNums(); $('msg').textContent = S.broken ? 'The bar snapped. Press Reset for a new one.' : ''; }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeSetup, makeSim, placeSim, statics, step, DT, PRESETS, G_STEEL } from '../suspension/sim.js';
+import { makeSetup, makeSim, placeSim, statics, step, shockLength, HARD, DT, PRESETS, G_STEEL } from '../suspension/sim.js';
 import { PIECES, offered, validOrder, freeSlots } from '../suspension/parts.js';
 
 function run(c, secs, lift = 0, each = undefined) {
@@ -65,4 +65,8 @@ test('a damaged saved order is cut back to its valid start', () => {
   assert.deepEqual(validOrder(['hull:0', 'anchor:0', 'wheel:0', 'arm:0']), ['hull:0', 'anchor:0']);
   assert.deepEqual(validOrder(['hull:0', 'anchor:0', 'anchorBolt:9']), ['hull:0', 'anchor:0']);
   assert.deepEqual(validOrder(null), ['hull:0']);
+});
+test('the shock can telescope over the whole arm travel', () => {
+  const c = makeSetup('tank'), min = shockLength(c.a, HARD), max = shockLength(c.a, (c.free + 6) * Math.PI / 180);
+  assert.ok(2 * min - 0.08 - max > 0.03, `${min} ${max}`); // rod still 3 cm inside the body
 });

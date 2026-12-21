@@ -21,7 +21,7 @@ export const PRESETS = {
 
 export const BUMP = -12 * DEG; // arm angle where the rubber stop starts to work
 export const HARD = -22 * DEG; // arm angle where steel meets steel
-export const SHOCK = { arm: 0.65, ux: -0.4, uy: 1.0 }; // mounts, as fractions of arm length
+export const SHOCK = { arm: 0.5, ux: -0.4, uy: 1.0 }; // mounts, as fractions of arm length
 
 export const ROADS = {
   flat: 'Smooth', wash: 'Washboard', logs: 'Logs', rough: 'Rough ground', ditch: 'Ditches',
