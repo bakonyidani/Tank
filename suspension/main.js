@@ -53,8 +53,8 @@ still.th = c.free * Math.PI / 180; still.z = c.R + c.a * Math.sin(still.th) + 0.
 const goal = { on: false, pos: new THREE.Vector3(), at: new THREE.Vector3() };
 const HUB = ['hubSeal', 'brgIn', 'sleeve', 'wheel', 'brgOut', 'washer', 'nut', 'cap'];
 /** Views that frame a part being fitted or looked at. */
-const VIEW = { anchor: 'anchor', anchorBolt: 'flange', anchorWasher: 'outside', anchorNut: 'outside', retainer: 'inside', retScrew: 'inside', arm: 'arm', bar: 'slide',
-  shock: 'side', tubes: 'side', pins: 'side', bump: 'stop', bumpWasher: 'stop', bumpNut: 'stop', wheel: 'wheel', capScrew: 'cap' };
+const VIEW = { anchor: 'anchor', anchorBolt: 'flange', anchorWasher: 'outside', anchorNut: 'outside', anchorPin: 'outside', retainer: 'inside', retScrew: 'inside', arm: 'arm', bar: 'slide',
+  shock: 'side', tubes: 'side', pins: 'side', bump: 'stop', bumpWasher: 'stop', bumpNut: 'stop', bumpPin: 'stop', wheel: 'wheel', capScrew: 'cap' };
 const viewOf = id => HUB.includes(id) ? 'hub' : VIEW[id] ?? 'housing';
 function look(name) {
   const P = mode === 'run' ? S : still, wide = Math.max(1, 1.25 / camera.aspect), z = P.z, wx = -c.a * Math.cos(P.th), wy = z - c.a * Math.sin(P.th);
@@ -66,7 +66,7 @@ function look(name) {
   if (name === 'cut') set(wx * 0.5, z - c.a * 0.5 * Math.sin(P.th), 0.1, -Math.sin(P.th), Math.cos(P.th), 0.28, 1.75);
   if (name === 'anchor') set(0, z, -c.L + 0.15, 0.7, 0.55, 0.9, 1.5);
   if (name === 'flange') set(0, z, -c.L - 0.08, 0.5, 0.35, 0.9, 0.95);
-  if (name === 'outside') set(0, z, -c.L - 0.14, -0.45, 0.35, -1, 0.95);
+  if (name === 'outside') set(0, z, -c.L - 0.14, -0.45, 0.35, -1, 0.68);
   if (name === 'arm') set(-0.2, z - 0.1, 0.15, 0.75, 0.4, 1, 2.5);
   if (name === 'wheel') set(wx, wy, 0.4, 0.8, 0.4, 0.9, 2.9);
   if (name === 'cap') set(wx, wy, 0.35, 0.35, 0.3, 1, 0.8);
@@ -170,9 +170,9 @@ $('again').onclick = () => { going = null; built = ['hull:0']; save(); pickUp(fi
 
 // ---------- Assembly: moving pieces by hand ----------
 /** Direction and distance a piece travels to get home, in metres. Y follows the tilted bump stop bracket. */
-const APPROACH = { anchor: [0, 0, 0.3], anchorBolt: [0, 0, 0.13], anchorWasher: [0, 0, -0.07], anchorNut: [0, 0, -0.08], retainer: [0, 0, -0.12], retScrew: [0, 0, -0.07],
-  bushIn: [0, 0, 0.35], spacer: [0, 0, 0.28], bushOut: [0, 0, 0.2], armSeal: [0, 0, 0.12], arm: [0, 0, 0.36], bar: [0, 0, c.L + 0.25], plug: [0, 0, 0.12],
-  bump: [0, -0.09, 0], bumpWasher: [0, 0.08, 0], bumpNut: [0, 0.09, 0], shock: [0, 0, 0.18], tubes: [0, 0, 0.12], pins: [0, 0, 0.2],
+const APPROACH = { anchor: [0, 0, 0.3], anchorBolt: [0, 0, 0.13], anchorWasher: [0, 0, -0.07], anchorNut: [0, 0, -0.08], anchorPin: [0.045, 0, 0], retainer: [0, 0, -0.12], retScrew: [0, 0, -0.07],
+  bushIn: [0, 0, 0.35], spacer: [0, 0, 0.28], bushOut: [0, 0, 0.2], snapRing: [0, 0, 0.15], armSeal: [0, 0, 0.12], arm: [0, 0, 0.36], bar: [0, 0, c.L + 0.25], plug: [0, 0, 0.12],
+  bump: [0, -0.09, 0], bumpWasher: [0, 0.08, 0], bumpNut: [0, 0.09, 0], bumpPin: [0, 0, 0.06], shock: [0, 0, 0.18], tubes: [0, 0, 0.12], pins: [0, 0, 0.2],
   hubSeal: [0, 0, 0.27], brgIn: [0, 0, 0.25], sleeve: [0, 0, 0.22], wheel: [0, 0, 0.35], brgOut: [0, 0, 0.12], washer: [0, 0, 0.09], nut: [0, 0, 0.09], cap: [0, 0, 0.12], capScrew: [0, 0, 0.06] };
 /** Where a loose piece waits, as a share of the picture from its centre. */
 const REST = { any: new THREE.Vector2(-0.52, -0.3), anchor: new THREE.Vector2(-0.5, 0.2), bar: new THREE.Vector2(-0.2, -0.5), wheel: new THREE.Vector2(-0.5, -0.05) };
@@ -183,7 +183,8 @@ poseRig(rig, still, c, { spread: 0, springOn: true, stress: 0 });
 for (const p of PARTS) SPOT[p.id] = Array.from({ length: p.n }, (_, i) => {
   const b = pieceBox(rig, p.id, i), seat = b.getCenter(new THREE.Vector3()), a = new THREE.Vector3(...(APPROACH[p.id] ?? [0, 0, 0]));
   if (p.id === 'bar') seat.z = b.min.z; // you hold the bar by the end that goes in
-  if (a.y) a.applyQuaternion(rig.stopF.getWorldQuaternion(new THREE.Quaternion()));
+  if (p.id === 'anchorPin') a.applyAxisAngle(new THREE.Vector3(0, 0, 1), i * Math.PI / 3); // slides in towards the bar axis
+  if (a.y && p.of === 'bump' || p.id === 'bump') a.applyQuaternion(rig.stopF.getWorldQuaternion(new THREE.Quaternion()));
   // Parts handled inside the hull must not sink through its floor.
   const low = INSIDE.includes(p.id) ? still.z - 0.142 + (b.max.y - b.min.y) / 2 : -1;
   return { seat, entry: seat.clone().add(a), low };
@@ -336,6 +337,11 @@ function frame(dt) {
   orbit.update(); camera.updateMatrixWorld();
   if (!run) moveLoose(dt);
   for (const p of PARTS) for (const gr of rig.parts[p.id].groups) gr.visible = run || built.includes(`${p.id}:${gr.userData.slot}`) || (p.id === held && !going && gr.userData.slot === handSlot);
+  // Split pins are straight in the hand and bent open once home.
+  for (const id of ['anchorPin', 'bumpPin']) for (const m of rig.parts[id].meshes) {
+    const x = `${id}:${m.parent.userData.slot}`, home = run || (built.includes(x) && !(going && x === `${going.id}:${going.slot}`));
+    m.visible = m.userData.bent === home;
+  }
   rig.roadMesh.visible = run && spread < 0.2; if (rig.roadMesh.visible) poseRoad(rig, P, c);
 
   renderer.render(scene, camera);
@@ -349,5 +355,5 @@ function loop(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now;
 
 setRoad(c.road); setRunning(running); syncSliders(); restart(); showPart(''); drawBuild(); applyLook(); $('msg').textContent = '';
 for (let i = 0; i < 6 / DT; i++) step(S, c, q); // open with a full chart
-if (new URLSearchParams(location.search).has('dev')) /** @type {any} */ (window).bench = { frame, S, camera, renderer, hand: () => { px(grip, v1); px(SPOT[held][handSlot].entry, v2); return { held, busy: !!going, n: built.length, x: v1.x, y: v1.y, tx: v2.x, ty: v2.y }; } };
+if (new URLSearchParams(location.search).has('dev')) /** @type {any} */ (window).bench = { frame, S, camera, renderer, orbit, goal, hand: () => { px(grip, v1); px(SPOT[held][handSlot].entry, v2); return { held, busy: !!going, n: built.length, x: v1.x, y: v1.y, tx: v2.x, ty: v2.y }; } };
 else requestAnimationFrame(loop);

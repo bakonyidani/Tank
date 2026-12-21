@@ -7,8 +7,8 @@ import { SHOCK, BUMP, road, shockLength } from './sim.js';
 const V2 = THREE.Vector2, TAU = Math.PI * 2;
 /** Offset (tank units) of each part when the station is pulled apart. */
 const EXPLODE = {
-  anchor: [0, 0, 0.3], anchorBolt: [0, 0, 0.5], anchorWasher: [0, 0, -0.12], anchorNut: [0, 0, -0.2], bushIn: [0, 0, 0.27], spacer: [0, 0, 0.29], bushOut: [0, 0, 0.31], armSeal: [0, 0, 0.38], arm: [0, 0, 0.72], retainer: [0, 0, -0.2], retScrew: [0, 0, -0.32],
-  bar: [0, 0.42, 0], plug: [0, 0, 0.95], bump: [0, -0.1, 0.1], bumpWasher: [0, 0.07, 0], bumpNut: [0, 0.12, 0], shock: [0, 0.1, 0.5], tubes: [0, 0.1, 0.62], pins: [0, 0.1, 0.74],
+  anchor: [0, 0, 0.3], anchorBolt: [0, 0, 0.5], anchorWasher: [0, 0, -0.12], anchorNut: [0, 0, -0.2], anchorPin: [0, 0, -0.28], bushIn: [0, 0, 0.27], spacer: [0, 0, 0.29], bushOut: [0, 0, 0.31], snapRing: [0, 0, 0.35], armSeal: [0, 0, 0.4], arm: [0, 0, 0.72], retainer: [0, 0, -0.2], retScrew: [0, 0, -0.32],
+  bar: [0, 0.42, 0], plug: [0, 0, 0.95], bump: [0, -0.1, 0.1], bumpWasher: [0, 0.07, 0], bumpNut: [0, 0.12, 0], bumpPin: [0, 0.17, 0], shock: [0, 0.1, 0.5], tubes: [0, 0.1, 0.62], pins: [0, 0.1, 0.74],
   hubSeal: [0, 0, 0.8], brgIn: [0, 0, 0.9], sleeve: [0, 0, 1.0], wheel: [0, 0, 1.22], brgOut: [0, 0, 1.5], washer: [0, 0, 1.6], nut: [0, 0, 1.68], cap: [0, 0, 1.8], capScrew: [0, 0, 1.95],
 };
 
@@ -63,6 +63,26 @@ function teeth(n, r0, r1) {
 }
 const hex = r => { const s = new THREE.Shape(); for (let i = 0; i < 6; i++) s[i ? 'lineTo' : 'moveTo'](r * Math.cos(i * TAU / 6), r * Math.sin(i * TAU / 6)); s.closePath(); return s; };
 
+/** Castle nut standing on z = 0: hex base, then six teeth with slots for a split pin. */
+function castleNut(bore) {
+  const base = hex(0.014); base.holes.push(circlePath(0, 0, bore));
+  const out = [slab(base, 0, 0.008)], half = TAU / 12 - 0.21;
+  for (let i = 0; i < 6; i++) {
+    const a = (i + 0.5) * TAU / 6, s = new THREE.Shape();
+    s.absarc(0, 0, 0.0121, a - half, a + half, false); s.absarc(0, 0, bore, a + half, a - half, true); s.closePath();
+    out.push(slab(s, 0.008, 0.0155));
+  }
+  return out;
+}
+const PIN_Z = 0.0125; // height of the pin above the nut's seat
+/** Split pin along X through the axis of a castle nut, eye on the +X side. Straight before fitting, bent open after. */
+function splitPin(bent) {
+  const tubeAlong = pts => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([x, y]) => new THREE.Vector3(x, y, PIN_Z)), false, 'catmullrom', 0.1), 40, 0.0009, 8);
+  return [-1, 1].map(s => tubeAlong([[0.0225, 0], [0.021, s * 0.003], [0.018, s * 0.003], [0.0145, s * 0.0009], [-0.0135, s * 0.0009], ...(bent ? [[-0.0155, s * 0.003], [-0.0165, s * 0.009]] : [[-0.018, s * 0.0009], [-0.0225, s * 0.0009]])]));
+}
+/** Dark cross hole for the pin, showing on both sides of a bolt of radius r. */
+const crossHole = r => { const g = new THREE.CylinderGeometry(0.0021, 0.0021, 2 * r + 0.0003, 12); g.rotateZ(Math.PI / 2); g.translate(0, 0, PIN_Z); return g; };
+
 /** Outline round two circles: the arm. */
 function link(x1, r1, x2, r2) {
   const s = new THREE.Shape(), d = x2 - x1, k = Math.acos((r1 - r2) / Math.abs(d));
@@ -110,6 +130,7 @@ export function buildRig(scene, c) {
   const cast = mat('#6d7470', { roughness: 0.62 }), steel = mat('#b9bdbd', { roughness: 0.3, metalness: 0.6 }), dark = mat('#4b4f50', { roughness: 0.5 });
   const bronze = mat('#c58a3c', { roughness: 0.4, metalness: 0.5 }), rubber = mat('#2c2c2b', { roughness: 0.95, metalness: 0 }, 0x55534f);
   const sealM = mat('#a3352a', { roughness: 0.8, metalness: 0 }), tubeM = mat('#4f93a8', { roughness: 0.4 }), wheelM = mat('#5d6b4c', { roughness: 0.75, metalness: 0.1 });
+  const hole = mat('#1c1b1a', { roughness: 1, metalness: 0 });
   const shockM = mat('#d9d6cc', { roughness: 0.45, metalness: 0.2 }), capM = mat('#8c4030', { roughness: 0.6 });
 
   // Hull: near side plate with the housing, belly plate, far side plate.
@@ -117,7 +138,7 @@ export function buildRig(scene, c) {
   plate.moveTo(-0.62, -0.17); plate.lineTo(0.4, -0.17); plate.lineTo(0.4, 0.2); plate.lineTo(0.12, yHi); plate.lineTo(-0.44, yHi); plate.lineTo(-0.62, 0.3); plate.closePath();
   plate.holes.push(circlePath(0, 0, 0.0855), circlePath(A * SHOCK.ux, A * SHOCK.uy, 0.0132));
   put('hull', hullF, slab(plate, -0.03, 0), primerGhost);
-  put('hull', hullF, spin(tube(0.0655, 0.085, -0.22, 0.02)), primer);
+  put('hull', hullF, spin([[0.0558, -0.22], [0.085, -0.22], [0.085, 0.02], [0.0655, 0.02], [0.0655, 0], [0.0685, 0], [0.0685, -0.0036], [0.0655, -0.0036], [0.0655, -0.2105], [0.0558, -0.2105]]), primer);
   const belly = new THREE.BoxGeometry(1.02, 0.025, LB + 0.09); belly.translate(-0.11, -0.158, -0.03 - (LB + 0.09) / 2);
   put('hull', hullF, belly, primer, false);
   const far = new THREE.Shape(); far.moveTo(-0.62, -0.17); far.lineTo(0.4, -0.17); far.lineTo(0.4, 0.2); far.lineTo(-0.62, 0.2); far.closePath(); 
@@ -131,13 +152,19 @@ export function buildRig(scene, c) {
     put('anchorBolt', hullF, ring(slab(hex(0.014), -LB - 0.0998, -LB - 0.087), i, 0.09), steel, false, i);
     put('anchorBolt', hullF, ring(spin([[0, -LB - 0.175], [0.008, -LB - 0.175], [0.008, -LB - 0.1], [0, -LB - 0.1]], 20), i, 0.09), steel, false, i);
     put('anchorWasher', hullF, ring(spin(tube(0.0085, 0.0165, -LB - 0.1535, -LB - 0.1501), 28), i, 0.09), bronze, false, i);
-    const s = hex(0.014); s.holes.push(circlePath(0, 0, 0.0081));
-    put('anchorNut', hullF, ring(slab(s, -LB - 0.1665, -LB - 0.1537), i, 0.09), dark, false, i);
+    const out = g => { g.rotateY(Math.PI); g.rotateZ(i * TAU / 6 + Math.PI); g.translate(0, 0, -LB - 0.1537); return ring(g, i, 0.09); };
+    put('anchorBolt', hullF, out(crossHole(0.008)), hole, false, i);
+    for (const g of castleNut(0.0081)) put('anchorNut', hullF, out(g), dark, false, i);
+    for (const bent of [false, true]) for (const g of splitPin(bent)) put('anchorPin', hullF, out(g), steel, false, i).userData.bent = bent;
   }
 
   put('bushIn', hullF, spin(tube(0.053, 0.065, -0.21, -0.145)), bronze);
-  put('bushOut', hullF, spin(tube(0.053, 0.065, -0.065, -0.004)), bronze);
+  put('bushOut', hullF, spin(tube(0.053, 0.065, -0.065, -0.0038)), bronze);
   put('spacer', hullF, spin(tube(0.056, 0.0645, -0.143, -0.067)), tubeM);
+  // Snap ring: an open spring ring with two eyes for the pliers, sitting in a groove.
+  const sr = new THREE.Shape(), gap = 0.2; sr.absarc(0, 0, 0.0675, gap, TAU - gap, false); sr.absarc(0, 0, 0.0595, TAU - gap, gap, true); sr.closePath();
+  put('snapRing', hullF, slab(sr, -0.0034, -0.0004), steel);
+  for (const e of [-1, 1]) { const s = new THREE.Shape(), x = 0.0595 * Math.cos(gap), y = e * 0.0595 * Math.sin(gap); s.absarc(x, y, 0.0045, 0, TAU, false); s.holes.push(circlePath(x, y, 0.0017)); put('snapRing', hullF, slab(s, -0.0033, -0.0005), steel); }
   put('armSeal', hullF, spin([[0.053, 0.004], [0.065, 0], [0.065, 0.018], [0.058, 0.018], [0.057, 0.008], [0.053, 0.012]]), sealM);
 
   // Swing arm: pivot tube, web, spindle.
@@ -179,9 +206,12 @@ export function buildRig(scene, c) {
   for (const dx of [-0.052, 0.052]) { const rib = new THREE.BoxGeometry(0.014, 0.07, 0.1); rib.translate(sx + dx, hw + 0.12, 0.05); put('hull', stopF, rib, primer); }
   const rg = new THREE.CylinderGeometry(0.048, 0.03, 0.066, 28); rg.translate(sx, hw + 0.035, 0.08); put('bump', stopF, rg, rubber);
   const disc = r => { const s = new THREE.Shape(); s.absarc(0, 0, r, 0, TAU, false); return s; };
-  put('bump', stopF, flat(disc(0.007), hw + 0.06, hw + 0.11, sx, 0.08), steel);
+  put('bump', stopF, flat(disc(0.007), hw + 0.06, hw + 0.109, sx, 0.08), steel);
   const ws = disc(0.0165); ws.holes.push(circlePath(0, 0, 0.0075)); put('bumpWasher', stopF, flat(ws, hw + 0.0852, hw + 0.0885, sx, 0.08), bronze);
-  const ns = hex(0.014); ns.holes.push(circlePath(0, 0, 0.0072)); put('bumpNut', stopF, flat(ns, hw + 0.0887, hw + 0.101, sx, 0.08), dark);
+  const upright = g => { g.rotateZ(-Math.PI / 2); g.rotateX(-Math.PI / 2); g.translate(sx, hw + 0.0887, 0.08); return g; };
+  put('bump', stopF, upright(crossHole(0.007)), hole);
+  for (const g of castleNut(0.0072)) put('bumpNut', stopF, upright(g), dark);
+  for (const bent of [false, true]) for (const g of splitPin(bent)) put('bumpPin', stopF, upright(g), steel).userData.bent = bent;
 
   // Shock mounts and the shock, drawn along its own Y axis.
   const zS = 0.158, ux = A * SHOCK.ux, uy = A * SHOCK.uy, lx = -A * SHOCK.arm;
@@ -301,7 +331,7 @@ const aim = new THREE.MeshBasicMaterial({ color: '#ffb400', transparent: true, o
 export function showTargets(rig, id, slots) {
   for (const m of rig.targets) m.removeFromParent();
   rig.targets.length = 0;
-  if (id) for (const m of rig.parts[id].meshes) if (slots.includes(m.parent.userData.slot)) {
+  if (id) for (const m of rig.parts[id].meshes) if (m.userData.bent !== true && slots.includes(m.parent.userData.slot)) {
     // Hung on the frame, not on the piece, so it stays put while the piece moves.
     const g = new THREE.Mesh(m.geometry, aim); g.renderOrder = 9; g.raycast = () => {}; m.parent.parent.add(g); rig.targets.push(g);
   }
@@ -312,7 +342,7 @@ const glow = new THREE.MeshStandardMaterial({ color: '#ffc21a', emissive: '#b87a
  * @param {Rig} rig @param {string} id */
 export function highlight(rig, id) {
   for (const p of Object.values(rig.parts)) for (const m of p.meshes) if (m.userData.glow) { m.userData.glow.removeFromParent(); m.userData.glow = null; }
-  if (id) for (const m of rig.parts[id].meshes) {
+  if (id) for (const m of rig.parts[id].meshes) if (m.userData.bent !== false) {
     const h = new THREE.Mesh(m.geometry, glow); h.renderOrder = 10; h.raycast = () => {}; m.add(h); m.userData.glow = h;
   }
 }
