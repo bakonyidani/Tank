@@ -7,10 +7,12 @@ import { SHOCK, BUMP, road, shockLength } from './sim.js';
 const V2 = THREE.Vector2, TAU = Math.PI * 2;
 /** Offset (tank units) of each part when the station is pulled apart. */
 const EXPLODE = {
-  anchor: [0, 0, -0.55], bushes: [0, 0, 0.3], spacer: [0, 0, 0.3], armSeal: [0, 0, 0.36], arm: [0, 0, 0.72], retainer: [0, 0, -0.18],
-  bar: [0, 0.42, 0], plug: [0, 0, 0.95], bump: [0, 0.22, 0], pins: [0, 0.1, 0.3], tubes: [0, 0.1, 0.42], shock: [0, 0.16, 0.6],
+  anchor: [0, 0, 0.4], bushIn: [0, 0, 0.27], spacer: [0, 0, 0.29], bushOut: [0, 0, 0.31], armSeal: [0, 0, 0.38], arm: [0, 0, 0.72], retainer: [0, 0, -0.2],
+  bar: [0, 0.42, 0], plug: [0, 0, 0.95], bump: [0, 0, 0.3], shock: [0, 0.1, 0.5], tubes: [0, 0.1, 0.62], pins: [0, 0.1, 0.74],
   hubSeal: [0, 0, 0.8], brgIn: [0, 0, 0.9], sleeve: [0, 0, 1.0], wheel: [0, 0, 1.22], brgOut: [0, 0, 1.5], washer: [0, 0, 1.6], nut: [0, 0, 1.68], cap: [0, 0, 1.8],
 };
+/** How far a part is held off its seat while you are about to fit it, where that differs. */
+const HOLD = { arm: [0, 0, 0.42], plug: [0, 0, 0.2], bump: [0, 0, 0.25], shock: [0, 0, 0.3], tubes: [0, 0, 0.2], pins: [0, 0, 0.25], hubSeal: [0, 0, 0.32], brgIn: [0, 0, 0.3], sleeve: [0, 0, 0.25], wheel: [0, 0, 0.45], brgOut: [0, 0, 0.2], washer: [0, 0, 0.15], nut: [0, 0, 0.15], cap: [0, 0, 0.18] };
 
 /** Closed (r, z) outline spun about Z, with crisp edges and round-smooth shading. */
 function spin(profile, seg = 48) {
@@ -116,8 +118,8 @@ export function buildRig(scene, c) {
   put('anchor', hullF, spin([[0.0395, -LB - 0.12], [0.115, -LB - 0.12], [0.115, -LB - 0.1], [0.062, -LB - 0.095], [0.062, -LB - 0.01], [0.0395, -LB - 0.01]]), cast, false);
   for (let i = 0; i < 6; i++) { const b = slab(hex(0.013), -LB - 0.1, -LB - 0.085); b.translate(0.09 * Math.cos(i * TAU / 6), 0.09 * Math.sin(i * TAU / 6), 0); put('anchor', hullF, b, steel, false); }
 
-  put('bushes', hullF, spin(tube(0.053, 0.065, -0.21, -0.145)), bronze);
-  put('bushes', hullF, spin(tube(0.053, 0.065, -0.065, -0.004)), bronze);
+  put('bushIn', hullF, spin(tube(0.053, 0.065, -0.21, -0.145)), bronze);
+  put('bushOut', hullF, spin(tube(0.053, 0.065, -0.065, -0.004)), bronze);
   put('spacer', hullF, spin(tube(0.056, 0.0645, -0.143, -0.067)), tubeM);
   put('armSeal', hullF, spin([[0.053, 0.004], [0.065, 0], [0.065, 0.018], [0.058, 0.018], [0.057, 0.008], [0.053, 0.012]]), sealM);
 
@@ -173,7 +175,7 @@ export function buildRig(scene, c) {
   const rod = new THREE.CylinderGeometry(0.013, 0.013, minLen - 0.06, 20); rod.translate(0, 0.033 + (minLen - 0.06) / 2, zS); put('shock', shLo, rod, steel);
 
   // Hub, from inboard to outboard.
-  const roll = new THREE.Group(); roll.rotation.order = 'YZX'; wheelF.add(roll);
+  const roll = new THREE.Group(); wheelF.add(roll);
   put('hubSeal', wheelF, spin([[0.0505, 0.182], [0.0695, 0.178], [0.0695, 0.196], [0.062, 0.196], [0.06, 0.186], [0.0505, 0.19]]), sealM);
   for (const [id, z0, z1, ri, ro, dir] of /** @type {const} */ ([['brgIn', 0.201, 0.236, 0.038, 0.07, 1], ['brgOut', 0.314, 0.344, 0.038, 0.07, -1]])) {
     const w = z1 - z0, hi = dir > 0 ? 0.0525 : 0.0465, lo = dir > 0 ? 0.0465 : 0.0525;
@@ -226,11 +228,11 @@ export function setLook(rig, section, ghost) {
 const tmpN = new THREE.Vector3();
 /** Pose the rig from the simulation state.
  * @param {Rig} rig @param {any} S @param {any} c
- * @param {{pull: Record<string, number>, spread: number, springOn: boolean, play: number, stress: number}} o */
+ * @param {{pull: Record<string, number>, spread: number, springOn: boolean, stress: number}} o */
 export function poseRig(rig, S, c, o) {
-  const { s, hullF, armF, wheelF, roll } = rig;
-  hullF.position.y = S.z / s; armF.rotation.z = S.th; armF.position.z = S.armOut * 0.1 + (S.armOff ? 0.2 : 0);
-  roll.rotation.z = -S.spin; roll.rotation.y = o.play;
+  const { s, hullF, armF, roll } = rig;
+  hullF.position.y = S.z / s; armF.rotation.z = S.th; 
+  roll.rotation.z = -S.spin;
   // Bar: far end fixed in the anchor, near end turns with the arm.
   const free = c.free * Math.PI / 180;
   rig.barU.uTwist.value = o.springOn ? S.th - free : 0; rig.barU.uTurn.value = o.springOn ? 0 : S.th - free;
@@ -242,18 +244,26 @@ export function poseRig(rig, S, c, o) {
   const an = Math.atan2(px - rig.ux, -(py - rig.uy)); rig.shUp.rotation.z = an; rig.shLo.rotation.z = an;
   // Pulled-apart offsets.
   for (const id in rig.parts) {
-    const e = EXPLODE[id], k = Math.max(o.pull[id] ?? 0, o.spread), solo = (o.pull[id] ?? 0) > o.spread;
+    if (!EXPLODE[id]) continue;
+    const held = (o.pull[id] ?? 0) > o.spread, k = held ? o.pull[id] : o.spread, e = held && HOLD[id] || EXPLODE[id];
     for (const gr of rig.parts[id].groups) {
-      if (!e) continue;
-      if (id === 'bar' && solo) gr.position.set(0, 0, k * (rig.LB + 0.35)); // slides in through the arm
+      if (id === 'bar' && held) gr.position.set(0, 0, k * (rig.LB + 0.35)); // slides in through the arm
       else gr.position.set(e[0] * k, e[1] * k, e[2] * k);
-      if (id === 'bar') gr.position.z += S.barOut * 0.1;
-      if (gr.parent === roll || gr.parent === wheelF) gr.position.z += id === 'wheel' || id === 'nut' || id === 'cap' || id === 'washer' || id === 'brgOut' ? S.loose * 0.12 : 0;
     }
   }
   // Section plane: contains both axles, keeps the lower half.
   tmpN.set(Math.sin(S.th), -Math.cos(S.th), 0);
   rig.cut.setFromNormalAndCoplanarPoint(tmpN, hullF.getWorldPosition(new THREE.Vector3()));
+}
+
+const glow = new THREE.MeshStandardMaterial({ color: '#ffc21a', emissive: '#b87a00', roughness: 0.6, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false });
+/** Show one part in yellow through everything in front of it. Pass '' for none.
+ * @param {Rig} rig @param {string} id */
+export function highlight(rig, id) {
+  for (const p of Object.values(rig.parts)) for (const m of p.meshes) if (m.userData.glow) { m.userData.glow.removeFromParent(); m.userData.glow = null; }
+  if (id) for (const m of rig.parts[id].meshes) {
+    const h = new THREE.Mesh(m.geometry, glow); h.renderOrder = 10; h.raycast = () => {}; m.add(h); m.userData.glow = h;
+  }
 }
 
 /** Redraw the moving road. @param {Rig} rig @param {any} S @param {any} c */

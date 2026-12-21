@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Torsion bar bench</title>
-<meta name="claude:search" content="Interactive 3D test bench for a tracked vehicle's torsion bar suspension. Fit or remove each part, from the bar anchor to the hub nut, then run the wheel over bumps and watch the bar twist, the shock work and missing parts cause trouble. Has section views, sliders and a live chart. Also a mechanical simulator or suspension sandbox.">
+<meta name="claude:search" content="Interactive 3D test bench for a tracked vehicle's torsion bar suspension. In Assembled mode you run the wheel over bumps, watch the bar twist and step through every part. In Assembly mode you start from a bare hull section and fit the parts one by one in the right order. Has a section view and a live chart. Also a mechanical simulator or assembly puzzle.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600&display=swap">
 <style>
@@ -12,7 +12,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--room);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr) 380px;overflow:hidden}
-button,select,input{font:inherit;color:inherit}
+button,input{font:inherit;color:inherit}
 button{cursor:pointer;border:0;border-radius:4px;min-height:44px;padding:0 14px;font-weight:500}
 :focus-visible{outline:3px solid var(--yel);outline-offset:2px}
 #view{position:relative;overflow:hidden}
@@ -20,12 +20,13 @@ button{cursor:pointer;border:0;border-radius:4px;min-height:44px;padding:0 14px;
 h1{position:absolute;left:18px;top:12px;margin:0;font:600 clamp(22px,3vw,34px)/1.05 "Barlow Semi Condensed",Barlow,sans-serif;pointer-events:none}
 #tools{position:absolute;left:14px;right:14px;bottom:14px;display:flex;flex-wrap:wrap;gap:6px}
 #tools button{background:var(--chip)}
+#tools button[hidden]{display:none}
 #tools button[aria-pressed=true]{background:var(--yel);color:#1d1b19}
 #tag{position:absolute;left:0;top:0;padding:3px 9px;border-radius:3px;background:var(--yel);color:#1d1b19;font-weight:600;font-size:14px;white-space:nowrap;pointer-events:none;visibility:hidden}
 #tag::after{content:"";position:absolute;left:50%;top:100%;width:2px;height:22px;background:var(--yel)}
 #msg{position:absolute;left:18px;top:56px;max-width:46ch;margin:0;font-weight:500;pointer-events:none}
 aside{background:var(--red);color:var(--pale);display:flex;flex-direction:column;overflow:hidden}
-#tabs{display:grid;grid-template-columns:repeat(3,1fr);background:var(--deep)}
+#tabs{display:grid;grid-template-columns:repeat(2,1fr);background:var(--deep)}
 #tabs button{border-radius:0;background:none;min-height:50px}
 #tabs button[aria-selected=true]{background:var(--red);box-shadow:inset 0 3px var(--yel)}
 .pane{flex:1;overflow-y:auto;padding:14px 16px 20px;overscroll-behavior:contain}
@@ -36,35 +37,31 @@ aside{background:var(--red);color:var(--pale);display:flex;flex-direction:column
 .act button,.road button{background:var(--deep);flex:1 1 auto}
 .act .go{background:var(--yel);color:#1d1b19}
 .act button:disabled{opacity:.5;cursor:default}
-#info{background:var(--deep);border-radius:4px;padding:12px 14px;margin-bottom:12px;min-height:150px}
-#info h2{font-size:18px;line-height:1.2;margin:0 0 6px}
-#info p{margin:0 0 6px}#info p:last-child{margin:0;color:var(--soft)}
-#list h3{font-size:15px;margin:14px 0 2px;font-weight:600;color:var(--yel)}
-.row{display:grid;grid-template-columns:44px 1fr;align-items:center;border-radius:4px}
-.row.sel{background:var(--deep)}
-.row button{background:none;text-align:left;padding:0 8px;font-weight:400}
-.row input{appearance:none;width:22px;height:22px;margin:11px;border:2px solid var(--soft);border-radius:3px;cursor:pointer;display:grid;place-items:center}
-.row input:checked{background:var(--yel);border-color:var(--yel)}
-.row input:checked::after{content:"";width:6px;height:11px;border:solid #1d1b19;border-width:0 3px 3px 0;transform:translateY(-1px) rotate(45deg)}
-.row.off button{color:var(--soft)}
+.info{background:var(--deep);border-radius:4px;padding:12px 14px;margin-bottom:12px}
+.info[hidden]{display:none}
+.info h2{font-size:18px;line-height:1.2;margin:0 0 6px}
+.info p{margin:0 0 6px}.info p:last-child{margin:0;color:var(--soft)}
+#step{display:grid;grid-template-columns:48px 1fr 48px;gap:6px;margin-bottom:12px}
+#step button{background:var(--deep);padding:0 8px}#prev,#foll{font-size:24px}
+#tray{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;margin-bottom:12px}
+#tray button{background:var(--deep);min-height:56px;line-height:1.2;border:2px solid transparent}
+#tray button[aria-pressed=true]{border-color:var(--yel)}
+#count{font-weight:600}
+#done{margin:0;padding:0 0 0 26px;color:var(--soft)}
+#done button{background:none;padding:0 6px;color:var(--pale);font-weight:400}
 .road{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .road button{padding:0 11px;min-height:44px}
 .road button[aria-pressed=true]{background:var(--pale);color:var(--deep)}
 label.s{display:grid;grid-template-columns:1fr auto;margin:8px 0 2px}
 label.s output{font-weight:600;font-variant-numeric:tabular-nums}
 label.s input{grid-column:1/-1;width:100%;height:32px;margin:0;accent-color:var(--yel)}
-label.s small{grid-column:1/-1;font-size:14px;color:var(--soft)}
 #chart{width:100%;height:130px;display:block;background:var(--deep);border-radius:4px;margin:6px 0 12px}
 dl{display:grid;grid-template-columns:1fr auto;gap:5px 12px;margin:0 0 12px}
 dt{color:var(--soft)}dd{margin:0;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
 #bar{height:14px;background:var(--deep);border-radius:3px;overflow:hidden;margin:2px 0 4px;position:relative}
 #bar i{position:absolute;inset:0;transform-origin:left;background:var(--yel)}
-#faults{margin:0 0 12px;padding:0;list-style:none}
-#faults li{padding:7px 0 7px 14px;position:relative}
-#faults li::before{content:"";position:absolute;left:0;top:15px;width:7px;height:7px;background:var(--yel)}
-select{width:100%;min-height:44px;background:var(--deep);border:0;border-radius:4px;padding:0 10px}
 .note{font-size:14px;color:var(--soft)}
-@media(max-width:760px) and (orientation:portrait){body{grid-template:minmax(0,46fr) minmax(0,54fr)/minmax(0,1fr)}#tools{left:10px;right:10px;bottom:8px;flex-wrap:nowrap;overflow-x:auto}#tools button{flex:none;padding:0 12px}#info{min-height:0}#msg{top:42px;right:18px}}
+@media(max-width:760px) and (orientation:portrait){body{grid-template:minmax(0,46fr) minmax(0,54fr)/minmax(0,1fr)}#tools{left:10px;right:10px;bottom:8px;flex-wrap:nowrap;overflow-x:auto}#tools button{flex:none;padding:0 12px}#msg{top:42px;right:18px}}
 @media(max-height:480px){body{grid-template-columns:minmax(0,1fr) 320px}h1{font-size:20px}#msg{top:36px}#tools{flex-wrap:nowrap;overflow-x:auto}#tools button{flex:none}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
@@ -80,28 +77,27 @@ select{width:100%;min-height:44px;background:var(--deep);border:0;border-radius:
 </main>
 <aside>
   <div id="tabs" role="tablist">
-    <button id="t-run" role="tab" aria-selected="true">Run</button><button id="t-parts" role="tab" aria-selected="false">Parts</button><button id="t-setup" role="tab" aria-selected="false">Set-up</button>
+    <button id="t-run" role="tab" aria-selected="true">Assembled</button><button id="t-build" role="tab" aria-selected="false">Assembly</button>
   </div>
   <section class="pane" id="p-run">
+    <div id="step"><button id="prev" aria-label="Previous part">‹</button><button id="cur"></button><button id="foll" aria-label="Next part">›</button></div>
+    <div class="info" id="info" hidden></div>
     <div class="act"><button id="play" class="go">Pause</button><button id="slow" aria-pressed="false">Slow</button><button id="drop">Drop it</button><button id="reset">Reset</button></div>
     <canvas id="chart" role="img" aria-label="Height of the hull and wheel over the last six seconds"></canvas>
     <div class="road" id="roads"></div>
     <label class="s" for="speed">Speed<output id="speed-o"></output><input id="speed" type="range" min="0" max="70" step="1"></label>
     <label class="s" for="height">Bump height<output id="height-o"></output><input id="height" type="range" min="0.02" max="0.4" step="0.01"></label>
-    <ul id="faults"></ul>
     <div>Bar stress</div><div id="bar"><i id="bar-i"></i></div>
     <dl id="nums"></dl>
+    <p class="note">One wheel of a 50 t tank, with typical sizes.</p>
   </section>
-  <section class="pane" id="p-parts" hidden>
-    <div class="act"><button id="next" class="go">Fit next part</button><button id="strip">Take all off</button><button id="mini">Bare minimum</button><button id="full">Fit everything</button></div>
-    <div id="info"></div>
-    <div id="list"></div>
-  </section>
-  <section class="pane" id="p-setup" hidden>
-    <select id="preset" aria-label="Vehicle"></select>
-    <div id="sliders"></div>
-    <dl id="calc"></dl>
-    <p class="note">The bar, arm, shock, stops and tyre are worked out from real physics. Leaks, heat and creeping parts are only illustrative, and much faster than in life. The carrier’s bar and arm are published M113 sizes. The tank’s are typical guesses.</p>
+  <section class="pane" id="p-build" hidden>
+    <p id="count"></p>
+    <div id="tray"></div>
+    <div class="act"><button id="fit" class="go"></button></div>
+    <div class="info" id="binfo"></div>
+    <div class="act"><button id="undo">Take last one off</button><button id="again">Start over</button></div>
+    <ol id="done"></ol>
   </section>
 </aside>
 <script type="module" src="./main.js"></script>
