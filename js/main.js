@@ -110,7 +110,7 @@ const world = createWorld();
 const course = buildTrainingCourse();
 course.group.visible = false;
 world.scene.add(course.group);
-// Bow gunner's range: a road the tank drives by itself, with pop-up soldiers either side.
+// Bow gunner's range: a road to drive up, with pop-up soldiers either side.
 const bowRange = buildBowRange();
 bowRange.group.visible = false;
 world.scene.add(bowRange.group);
@@ -261,9 +261,7 @@ for (const el of document.querySelectorAll('.pop')) {
 $('helpBtn').addEventListener('click', () => popup('helpPop', true));
 /** Station picker: the orientation icon opens it. */
 function openStations() {
-  // On the bow gunner's range the others have nothing to do: the tank drives itself.
-  const list = game.scenario === 'bow' ? STATIONS.filter((s) => s.id === 'bowGunner' || s.id === 'outside') : STATIONS;
-  $('stList').innerHTML = list.map((s) =>
+  $('stList').innerHTML = STATIONS.map((s) =>
     `<button data-st="${s.id}" class="${s.id === game.station ? 'on' : ''}">${s.label}</button>`).join('');
   popup('stPop', true);
 }
@@ -300,7 +298,8 @@ for (const b of document.querySelectorAll('#menuPop [data-scenario]')) {
 /**
  * Start a scenario from scratch: tank back at its start, stopped, engine off, in neutral.
  * Firing range: the test field with its targets, at the commander's seat. Driver training: the course
- * instead of the range, at the driver's seat. Bow gun range: at the bow gunner's, the tank drives itself.
+ * instead of the range, at the driver's seat. Bow gun range: the road with pop-up targets,
+ * also from the driver's seat.
  * @param {ScenarioId} id
  */
 function startScenario(id) {
@@ -331,10 +330,10 @@ function startScenario(id) {
   Object.assign(engine, createEngine(), {fuel:engine.fuel});
   Object.assign(game.driver, {gear:'N', throttle:0, clutch:false, starter:false, running:false, rpm:0, speed:0});
   Object.assign(hull, createHullMotion());
-  setStation(training ? 'driver' : bow ? 'bowGunner' : 'commander');
+  setStation(training || bow ? 'driver' : 'commander');
   followTank(true);
   showToast(training ? 'Driver training: start the engine (N, hold START) and drive up the marked track.'
-    : bow ? 'The driver is moving off. Targets pop up left and right: knock them down.' : 'Firing range', 5000);
+    : bow ? 'Bow gun range: start the engine (N, hold START), get rolling up the road, then hop to the bow gunner.' : 'Firing range', 5000);
 }
 /** True while the main menu is up: the simulation does not advance. */
 function paused() { return !$('menuPop').hidden; }
@@ -503,16 +502,13 @@ function syncBowTargets() {
   shots.targetsChanged();
 }
 const bowScore = {hits:0, shown:0};
-/** Drive the tank along the road and work the targets. @param {number} dt */
+/** Work the targets, keep the count, and show the result past the finish. @param {number} dt */
 function updateBowScenario(dt) {
-  const t = game.tank, d = bowRange.drive;
-  if (updateBowRange(bowRange, dt, t)) syncBowTargets();
-  stepHull(hull, t.speed, d.accel, t.turretDeg, dt);
-  game.driver.speed = t.speed;
-  game.driver.odo += t.speed * dt / 1609.34;
+  const u = -game.tank.z;
+  if (updateBowRange(bowRange, u, dt)) syncBowTargets();
   score(bowRange.popups, bowScore);
   setText('bScore', `Hits ${bowScore.hits} / ${bowScore.shown}`);
-  if (bowRange.finished || d.u <= ROAD_END || d.v > 0) return;
+  if (bowRange.finished || u < ROAD_END || bowRange.popups.some((p) => p.state !== 'done')) return;
   bowRange.finished = true;
   setText('bowDoneHits', `${bowScore.hits} of ${POPUPS} targets down`);
   setText('bowDoneRounds', bowRange.rounds === 0 ? 'No rounds fired.'
@@ -644,7 +640,6 @@ const before = {x:0, z:0, heading:0};
 
 /** Powertrain and hull movement. Runs whatever station you are at. @param {number} dt */
 function updateDrive(dt) {
-  if (game.scenario === 'bow') { updateBowScenario(dt); return; } // the range's own driver
   const dv = game.driver, t = game.tank;
   dv.leftBrake = leftLever.value;
   dv.rightBrake = rightLever.value;
@@ -877,6 +872,7 @@ function frame(now) {
   if (paused()) { requestAnimationFrame(frame); return; }
   updateTurret(dt);
   updateDrive(dt);
+  if (game.scenario === 'bow') updateBowScenario(dt);
   applyTank(game.tank);
   updateGuns(dt);
   shots.update(dt);

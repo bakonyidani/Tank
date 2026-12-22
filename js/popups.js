@@ -1,29 +1,30 @@
-// Bow machine-gun range, the rules: the road the tank follows, where and when the pop-up targets rise,
+// Bow machine-gun range, the rules: the road, where and when the pop-up targets rise,
 // and what happens to each one. Every run is planned afresh, so nobody can learn it by heart.
 // Places along the road are given by `u`, metres north of the start. Pure: no DOM, no Three.js.
 
-/** Speed on the road, m/s (8 mph). */
+/** Speed the plan reckons with, m/s (8 mph, a brisk 2nd gear). The tank is driven by hand and may go faster or slower. */
 export const ROAD_SPEED = 3.6;
-/** Pulling away and stopping, m/s². */
-const ROAD_ACCEL = 0.9;
 /** Pop-ups in one run, and the road between them: each rises somewhere in its own stretch. */
 export const POPUPS = 20;
 const FIRST_AT = 25, STRETCH = 27;
-/** Where the tank starts to brake: past the last target. */
+/** The finish, past the last target. */
 export const ROAD_END = FIRST_AT + POPUPS * STRETCH + 45;
 /** Seconds a target stays up if nobody hits it. */
 const UP_TIME = {min:5, max:8};
 /** Seconds to rise and to fall. */
 const RISE = 0.35, FALL = 0.25;
-/** Targets stay inside this bearing off the bow while they are up, a little less than the ball mount's 20°. */
-export const MAX_BEARING = 17;
+/** Targets stay inside this bearing off the bow while they are up, if the hull points along the road.
+ * Well short of the ball mount's 20°, to leave room for a driver who is not quite straight. */
+export const MAX_BEARING = 14;
 /** Distance ahead at which a target rises, and how far off the road's middle it stands, m. */
 const AHEAD = {min:38, max:62}, OFFSET = {min:6, max:20};
 
-/** The road winds gently: sideways offset (m, + east) at u. @param {number} u */
-export const roadX = (u) => 14 * Math.sin(u * 2 * Math.PI / 420) - 5 * Math.sin(u * 2 * Math.PI / 170);
+/**
+ * The road bends very gently (over 700 m radius), so the tank stays on it for a good while with nobody at the levers:
+ * playing alone you hop between the driver's and the bow gunner's seats. Sideways offset (m, + east) at u. @param {number} u */
+export const roadX = (u) => 6 * Math.sin(u * 2 * Math.PI / 420);
 /** Sideways metres per metre north. @param {number} u */
-const roadSlope = (u) => 14 * 2 * Math.PI / 420 * Math.cos(u * 2 * Math.PI / 420) - 5 * 2 * Math.PI / 170 * Math.cos(u * 2 * Math.PI / 170);
+const roadSlope = (u) => 6 * 2 * Math.PI / 420 * Math.cos(u * 2 * Math.PI / 420);
 /** Heading of the road, degrees clockwise from north. @param {number} u */
 export const roadHeading = (u) => Math.atan(roadSlope(u)) * 180 / Math.PI;
 
@@ -74,16 +75,6 @@ export function planPopups(rand = Math.random) {
     out.push({x, z:-at, popAt, upFor, state:'waiting', t:0, raise:0, hit:false});
   }
   return out;
-}
-
-/** @typedef {{u:number, v:number, accel:number}} RoadDrive  place along the road, speed, acceleration */
-
-/** The driver on this range: pulls away, holds the speed, stops at the end. @param {RoadDrive} d @param {number} dt */
-export function stepRoad(d, dt) {
-  const v0 = d.v;
-  d.v = d.u < ROAD_END ? Math.min(ROAD_SPEED, d.v + ROAD_ACCEL * dt) : Math.max(0, d.v - ROAD_ACCEL * dt);
-  d.accel = dt > 0 ? (d.v - v0) / dt : 0;
-  d.u += d.v * dt / Math.hypot(1, roadSlope(d.u)); // v runs along the road, u straight north
 }
 
 /**

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import {groundDetail, rng} from './textures.js';
 import {buildProp, shadowBlob} from './world.js';
-import {planPopups, stepPopups, stepRoad, hitPopup, roadX, roadHeading, ROAD_END, POPUPS} from './popups.js';
+import {planPopups, stepPopups, hitPopup, roadX, roadHeading, ROAD_END, POPUPS} from './popups.js';
 
 const D = Math.PI / 180;
 const ROAD_WIDTH = 6;
@@ -12,6 +12,7 @@ const FIGURE = {w:0.5, h:1.75, thick:0.04};
 
 const MAT = {
   figure:new THREE.MeshLambertMaterial({color:0x2c3230}),
+  red:new THREE.MeshLambertMaterial({color:0xd8392b}), white:new THREE.MeshLambertMaterial({color:0xf0f0ea}),
   mound:new THREE.MeshLambertMaterial({color:0x7d6b4a})
 };
 
@@ -45,6 +46,17 @@ function buildRoad() {
   return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({color:0xa08a66, map:groundDetail(), polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2}));
 }
 
+/** A red and white pole either side of the road at the finish. */
+function buildFinish() {
+  const g = new THREE.Group(), geo = new THREE.CylinderGeometry(0.12, 0.12, 0.7, 8), h = roadHeading(ROAD_END) * D;
+  for (const side of [-1, 1]) for (let i = 0; i < 6; i++) {
+    const m = new THREE.Mesh(geo, i % 2 ? MAT.white : MAT.red);
+    m.position.set(roadX(ROAD_END) + side * Math.cos(h) * 4, 0.35 + i * 0.7, -ROAD_END + side * Math.sin(h) * 4);
+    g.add(m);
+  }
+  return g;
+}
+
 /** Trees, rocks and a few houses, behind the targets so nothing stands in the line of fire. */
 function buildScenery() {
   const g = new THREE.Group(), r = rng(1943);
@@ -65,7 +77,6 @@ function buildScenery() {
  * @property {import('./popups.js').Popup[]} popups
  * @property {import('./world.js').Target[]} targets  one per pop-up, same order
  * @property {THREE.Object3D[]} hinges                the figures, tipped back while down
- * @property {import('./popups.js').RoadDrive} drive
  * @property {number} startHeading
  * @property {number} rounds   fired this run
  * @property {boolean} finished
@@ -74,7 +85,7 @@ function buildScenery() {
 /** @returns {BowRange} */
 export function buildBowRange() {
   const group = new THREE.Group();
-  group.add(buildRoad(), buildScenery());
+  group.add(buildRoad(), buildScenery(), buildFinish());
   const geo = figureGeometry(), moundGeo = new THREE.SphereGeometry(1, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2);
   /** @type {import('./world.js').Target[]} */
   const targets = [];
@@ -95,7 +106,7 @@ export function buildBowRange() {
       box:new THREE.Box3(new THREE.Vector3(-w, 0, -0.05), new THREE.Vector3(w, FIGURE.h, 0.05))});
   }
   /** @type {BowRange} */
-  const b = {group, popups:[], targets, hinges, drive:{u:0, v:0, accel:0}, startHeading:roadHeading(0), rounds:0, finished:false};
+  const b = {group, popups:[], targets, hinges, startHeading:roadHeading(0), rounds:0, finished:false};
   resetBowRange(b);
   return b;
 }
@@ -109,10 +120,9 @@ function pose(b) {
   }
 }
 
-/** A new run: fresh random targets, tank back at the start. @param {BowRange} b */
+/** A new run: fresh random targets, nothing fired yet. @param {BowRange} b */
 export function resetBowRange(b) {
   b.popups = planPopups();
-  Object.assign(b.drive, {u:0, v:0, accel:0});
   b.rounds = 0;
   b.finished = false;
   b.popups.forEach((p, i) => {
@@ -126,16 +136,11 @@ export function resetBowRange(b) {
 }
 
 /**
- * Move the tank along the road and work the targets. Returns true when which targets stand has changed.
- * @param {BowRange} b @param {number} dt @param {{x:number, z:number, heading:number, speed:number, driveV:number}} tank
+ * Work the targets as the tank comes up the road. Returns true when which targets stand has changed.
+ * @param {BowRange} b @param {number} u how far north the tank is, m @param {number} dt
  */
-export function updateBowRange(b, dt, tank) {
-  const d = b.drive;
-  stepRoad(d, dt);
-  tank.x = roadX(d.u); tank.z = -d.u;
-  tank.heading = (roadHeading(d.u) + 360) % 360;
-  tank.speed = tank.driveV = d.v;
-  const changed = stepPopups(b.popups, d.u, dt);
+export function updateBowRange(b, u, dt) {
+  const changed = stepPopups(b.popups, u, dt);
   pose(b);
   return changed;
 }

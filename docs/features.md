@@ -69,9 +69,9 @@ Single-player prototype of a WW2 **M4 Sherman (75)** crew. One tank, five views:
 
 ## Bow gun range
 
-- First of the separate gun ranges (each its own level in the menu). Starts at the bow gunner; the picker offers only the bow gunner and the outside view.
-- The tank drives itself along a winding road, about 600 m at 8 mph (just under three minutes), then stops and shows hits and rounds fired, with Again and Menu.
-- 20 soldier-sized plates (0.5 × 1.75 m) pop up 38–62 m ahead and 6–20 m off the road, side, place, moment and time up (5–8 s) random every run, but always inside the ball mount's reach. One round knocks one down; missed ones drop by themselves.
+- First of the separate gun ranges (each its own level in the menu). Starts at the driver, engine off; all stations are open.
+- Nobody drives for you: this will be a multiplayer game, and until then one player hops seats. The road bends very gently (over 700 m radius) so the tank keeps to it for a while with throttle and gear left set. About 610 m to the red and white poles; past them a card shows hits and rounds fired, with Again and Menu.
+- 20 soldier-sized plates (0.5 × 1.75 m) pop up 38–62 m ahead and 6–20 m off the road, side, place, moment and time up (5–8 s) random every run, but inside the ball mount's reach for a tank going along the road at about 8 mph. One round knocks one down; missed ones drop by themselves.
 - Belts are filled at the start of a run; belt changes work as elsewhere.
 
 ## Not built yet / ideas

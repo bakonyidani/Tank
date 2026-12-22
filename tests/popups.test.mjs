@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {planPopups, stepPopups, stepRoad, hitPopup, score, bearingFrom, roadX, roadHeading, POPUPS, ROAD_SPEED, ROAD_END, MAX_BEARING} from '../js/popups.js';
+import {planPopups, stepPopups, hitPopup, score, bearingFrom, roadX, roadHeading, POPUPS, ROAD_SPEED, ROAD_END, MAX_BEARING} from '../js/popups.js';
 import {BOW_LIMITS} from '../js/bowgunner.js';
 
 test('every pop-up stays inside the bow gun\'s arc, off the road and ahead for as long as it is up', () => {
@@ -27,16 +27,24 @@ test('both sides are used and no two runs are alike', () => {
   assert.ok(right > 0.35 && right < 0.65);
 });
 
-test('a whole run: the tank reaches the end and stops, every target shows once, hits are counted', () => {
-  const list = planPopups(), d = {u:0, v:0, accel:0}, s = {hits:0, shown:0};
-  let t = 0;
-  while (t < 400 && !(d.v === 0 && d.u > ROAD_END)) {
-    stepRoad(d, 1 / 60); stepPopups(list, d.u, 1 / 60); t += 1 / 60;
-    if (list[3].state === 'up') { assert.equal(hitPopup(list[3]), true); assert.equal(hitPopup(list[3]), false); }
+test('a whole run at any speed: every target shows once, hits are counted', () => {
+  for (const speed of [1.5, ROAD_SPEED, 11]) {
+    const list = planPopups(), s = {hits:0, shown:0};
+    for (let u = 0; u < ROAD_END + speed * 10; u += speed / 60) {
+      stepPopups(list, u, 1 / 60);
+      if (list[3].state === 'up') { assert.equal(hitPopup(list[3]), true); assert.equal(hitPopup(list[3]), false); }
+    }
+    assert.ok(list.every((p) => p.state === 'done'));
+    assert.deepEqual(score(list, s), {hits:1, shown:POPUPS});
   }
-  assert.ok(t > 120 && t < 240, `${t} s`);
-  assert.ok(list.every((p) => p.state === 'done'));
-  assert.deepEqual(score(list, s), {hits:1, shown:POPUPS});
+});
+
+test('left alone, a tank lined up with the road stays on it for at least 8 s', () => {
+  for (let u = 0; u < ROAD_END; u += 5) {
+    const h = roadHeading(u) * Math.PI / 180, d = 8 * ROAD_SPEED;
+    const x = roadX(u) + Math.sin(h) * d, v = u + Math.cos(h) * d;
+    assert.ok(Math.abs(x - roadX(v)) < 1.7); // 6 m road, 2.62 m tank
+  }
 });
 
 test('the heading follows the road', () => {
