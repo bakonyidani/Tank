@@ -67,6 +67,13 @@ Single-player prototype of a WW2 **M4 Sherman (75)** crew. One tank, five views:
 - Not yet on slopes: HE craters (bursts on hills leave none), the commander's map does not show the course.
 - Sherman M4A3 (75) cross-country limits, for the coming course features: trench 2.30 m (90 in), vertical step 0.61 m (24 in), 60% grade, fording 0.91 m (36 in), ground clearance 0.43 m.
 
+## Bow gun range
+
+- First of the separate gun ranges (each its own level in the menu). Starts at the bow gunner; the picker offers only the bow gunner and the outside view.
+- The tank drives itself along a winding road, about 600 m at 8 mph (just under three minutes), then stops and shows hits and rounds fired, with Again and Menu.
+- 20 soldier-sized plates (0.5 × 1.75 m) pop up 38–62 m ahead and 6–20 m off the road, side, place, moment and time up (5–8 s) random every run, but always inside the ball mount's reach. One round knocks one down; missed ones drop by themselves.
+- Belts are filled at the start of a run; belt changes work as elsewhere.
+
 ## Not built yet / ideas
 
 Radio and interphone (SCR-508/528 discussed, parked), smoke and canister rounds, MG damage, range reset, terrain, multiplayer crew.

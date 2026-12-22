@@ -60,6 +60,9 @@ export function createShots(scene, targets, onImpact, groundAt = () => 0) {
     }
   }
 
+  /** The list was changed in place (a target rose or fell): look at it again before the next step. */
+  const targetsChanged = () => { sphereN = -1; };
+
   let hitIndex = -1, hitF = 0;
   /** First target the segment p0 → p1 passes through: sets hitIndex (or -1) and hitF (0..1 along). */
   function firstHit(/** @type {number} */ x0, /** @type {number} */ y0, /** @type {number} */ z0,
@@ -188,5 +191,5 @@ export function createShots(scene, targets, onImpact, groundAt = () => 0) {
     drawTracers();
   }
 
-  return {fire, update, inFlight:() => count};
+  return {fire, update, targetsChanged, inFlight:() => count};
 }

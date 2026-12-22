@@ -34,6 +34,8 @@ Plain ES modules loaded straight by the browser. No build, no TypeScript (JSDoc 
 | `js/trench.js` | Trench crossing: bridged, dip and climb, or tip in and stuck | neither (pure) |
 | `js/collide.js` | Ground-plane collisions: tank footprint vs oriented boxes; obstacle kinds none / crush / solid / trap | neither (pure) |
 | `js/training.js` | Driver training course: dirt track, marker posts (crushable), buildings (solid), Czech hedgehogs (trap) and their collision boxes | Three.js |
+| `js/popups.js` | Bow gun range rules: road shape, the automatic driver, random plan and states of the pop-up targets, score | neither (pure) |
+| `js/bowrange.js` | Bow gun range meshes: road, soldier plates on hinges, scenery; moves them from popups.js | Three.js |
 | `js/sherman.js` | Low-poly M4A3 (75) model, rigged turret/gun/bow MG, named mounts for every crew sight and muzzle | Three.js |
 
 ## Frame order (main.js `frame`)
