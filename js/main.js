@@ -21,7 +21,10 @@ import {createShots} from './shots.js';
 import {createFx} from './fx.js';
 import {createHullMotion, stepHull, recoil} from './hullmotion.js';
 import {touching, CRASH_SPEED} from './collide.js';
-import {buildTrainingCourse, flatten, resetCourse, TRAINING_START, TRAINING_TERRAIN} from './training.js';
+import {buildTrainingCourse, flatten, resetCourse, TRAINING_START, TRAINING_TERRAIN, TRENCHES, TRENCH_SPAN} from './training.js';
+import {createTrenchState, stepTrench} from './trench.js';
+import {buildBowRange, resetBowRange, updateBowRange, strikeBowTarget} from './bowrange.js';
+import {score, POPUPS, ROAD_END} from './popups.js';
 import {FLAT, heightAt, tiltAt} from './terrain.js';
 
 const D = Math.PI / 180;
@@ -60,7 +63,7 @@ const setText = (/** @type {string} */ id, /** @type {string} */ v) => { const e
  * @property {import('./bowgunner.js').BowGunner} bowGunner
  * @property {ScenarioId} scenario
  */
-/** @typedef {'range'|'training'} ScenarioId */
+/** @typedef {'range'|'training'|'bow'} ScenarioId */
 
 /** @type {{id:StationId, label:string}[]} */
 const STATIONS = [
@@ -97,7 +100,7 @@ const game = {
 
 /* ---------- three.js setup ---------- */
 const canvas = /** @type {HTMLCanvasElement} */ ($('gl'));
-const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true, stencil:true}); // stencil: trench holes
 renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 renderer.setClearColor(0x000000, 0);
 renderer.autoClear = false;
@@ -107,6 +110,10 @@ const world = createWorld();
 const course = buildTrainingCourse();
 course.group.visible = false;
 world.scene.add(course.group);
+// Bow gunner's range: a road the tank drives by itself, with pop-up soldiers either side.
+const bowRange = buildBowRange();
+bowRange.group.visible = false;
+world.scene.add(bowRange.group);
 const rig = buildSherman();
 world.scene.add(rig.root);
 // Own tank's contact shadow: follows position and heading on the ground, not the hull's rocking.
@@ -127,6 +134,8 @@ const hull = createHullMotion();
 /** Gun elevation in the turret: the gunner's setting plus the stabilizer's correction, within the mount's stops. */
 const gunInTurret = () => Math.max(GUN_LIMITS.min, Math.min(GUN_LIMITS.max, game.tank.gunDeg + hull.stab));
 
+/** Trench crossing state (training course). */
+const trench = createTrenchState();
 /** Ground of the current scenario (flat on the range, hills on the training course). */
 let terrain = FLAT;
 /** How the ground under the tank tilts it: refreshed every frame, never reallocated. */
@@ -136,8 +145,10 @@ const groundAt = (/** @type {number} */ x, /** @type {number} */ z) => heightAt(
 /** The hull sits on the ground under it, tilted to match, with the suspension's own motion on top. @param {TankState} t */
 function applyTank(t) {
   tiltAt(terrain, t.x, t.z, t.heading, tilt);
-  rig.root.position.set(t.x, tilt.y + hull.heave, t.z);
-  rig.root.rotation.set(tilt.pitch + hull.pitch * D, -t.heading * D, tilt.roll + hull.roll * D, 'YXZ');
+  // Tipped into a trench: the hull pivots on the lip, centre down and a little back, end on the floor.
+  const tip = trench.tip * trench.tipDir, drop = trench.tipS * Math.sin(trench.tip), back = trench.tipS * (1 - Math.cos(trench.tip)) * trench.tipDir;
+  rig.root.position.set(t.x - Math.sin(t.heading * D) * back, tilt.y + hull.heave - drop, t.z + Math.cos(t.heading * D) * back);
+  rig.root.rotation.set(tilt.pitch - tip + hull.pitch * D, -t.heading * D, tilt.roll + hull.roll * D, 'YXZ');
   rig.turret.rotation.y = -t.turretDeg * D;
   rig.gun.rotation.x = gunInTurret() * D;
   rig.bowMg.rotation.set(game.bowGunner.elev * D, -game.bowGunner.trav * D, 0, 'YXZ');
@@ -250,7 +261,9 @@ for (const el of document.querySelectorAll('.pop')) {
 $('helpBtn').addEventListener('click', () => popup('helpPop', true));
 /** Station picker: the orientation icon opens it. */
 function openStations() {
-  $('stList').innerHTML = STATIONS.map((s) =>
+  // On the bow gunner's range the others have nothing to do: the tank drives itself.
+  const list = game.scenario === 'bow' ? STATIONS.filter((s) => s.id === 'bowGunner' || s.id === 'outside') : STATIONS;
+  $('stList').innerHTML = list.map((s) =>
     `<button data-st="${s.id}" class="${s.id === game.station ? 'on' : ''}">${s.label}</button>`).join('');
   popup('stPop', true);
 }
@@ -287,27 +300,41 @@ for (const b of document.querySelectorAll('#menuPop [data-scenario]')) {
 /**
  * Start a scenario from scratch: tank back at its start, stopped, engine off, in neutral.
  * Firing range: the test field with its targets, at the commander's seat. Driver training: the course
- * instead of the range, at the driver's seat.
+ * instead of the range, at the driver's seat. Bow gun range: at the bow gunner's, the tank drives itself.
  * @param {ScenarioId} id
  */
 function startScenario(id) {
   game.scenario = id;
-  const training = id === 'training';
-  world.props.visible = !training;
+  const training = id === 'training', bow = id === 'bow';
+  world.props.visible = id === 'range';
+  bowRange.group.visible = bow;
+  $('bScore').hidden = !bow;
+  popup('bowDone', false);
+  if (bow) {
+    // A new run: new targets, full belts, gun straight ahead.
+    resetBowRange(bowRange);
+    Object.assign(loader, createLoader(0.5));
+    Object.assign(game.bowGunner, {trav:0, elev:0, firing:false, reloading:false, flash:0});
+    renderLoad();
+  }
+  if (mapOpen) setMap(false);
   course.group.visible = training;
   // The range targets can only be hit on the range.
   world.targets.length = 0;
-  if (!training) world.targets.push(...rangeTargets);
+  if (id === 'range') world.targets.push(...rangeTargets);
+  shots.targetsChanged();
   resetCourse(course);
+  Object.assign(trench, createTrenchState());
   terrain = training ? TRAINING_TERRAIN : FLAT;
-  const start = training ? TRAINING_START : {x:0, z:0, heading:0};
+  const start = training ? TRAINING_START : {x:0, z:0, heading:bow ? bowRange.startHeading : 0};
   Object.assign(game.tank, start, {brokenLeft:false, brokenRight:false, driveV:0, yawRate:0, speed:0, turretDeg:0, gunDeg:0, traverseRate:0, elevateRate:0});
   Object.assign(engine, createEngine(), {fuel:engine.fuel});
   Object.assign(game.driver, {gear:'N', throttle:0, clutch:false, starter:false, running:false, rpm:0, speed:0});
   Object.assign(hull, createHullMotion());
-  setStation(training ? 'driver' : 'commander');
+  setStation(training ? 'driver' : bow ? 'bowGunner' : 'commander');
   followTank(true);
-  showToast(training ? 'Driver training: start the engine (N, hold START) and drive up the marked track.' : 'Firing range', 5000);
+  showToast(training ? 'Driver training: start the engine (N, hold START) and drive up the marked track.'
+    : bow ? 'The driver is moving off. Targets pop up left and right: knock them down.' : 'Firing range', 5000);
 }
 /** True while the main menu is up: the simulation does not advance. */
 function paused() { return !$('menuPop').hidden; }
@@ -328,6 +355,7 @@ function followTank(reset) {
   }
   const y = groundAt(t.x, t.z);
   if (!reset) orbitCam.position.y += y - lastFollow.y;
+  else orbitCam.position.set(t.x - Math.sin(t.heading * D) * 12 - 6, y + 5, t.z + Math.cos(t.heading * D) * 12);
   orbit.target.set(t.x, 1.5 + y, t.z);
   lastFollow.x = t.x; lastFollow.z = t.z; lastFollow.y = y;
 }
@@ -439,7 +467,12 @@ function destroy(t) {
 /** @param {import('./shots.js').Impact} hit */
 function onImpact(hit) {
   const id = hit.round.id;
-  if (id === 'ball' || id === 'tracer') { fx.puff(hit.point); return; } // small arms: a puff of dust, nothing breaks
+  // Small arms: a puff of dust; only the pop-up soldiers fall to them.
+  if (id === 'ball' || id === 'tracer') {
+    fx.puff(hit.point);
+    if (hit.target?.kind === 'soldier' && strikeBowTarget(bowRange, hit.target)) syncBowTargets();
+    return;
+  }
   fx.burst(hit.point, id === 'he' ? 1 : 0.35);
   /** @type {string[]} */
   const said = [];
@@ -461,6 +494,33 @@ function onImpact(hit) {
 }
 const shots = createShots(world.scene, world.targets, onImpact, groundAt);
 const rangeTargets = [...world.targets];
+
+/* ---------- bow gunner's range ---------- */
+/** Only the pop-ups standing up can be hit. */
+function syncBowTargets() {
+  world.targets.length = 0;
+  for (let i = 0; i < bowRange.popups.length; i++) if (bowRange.popups[i].state === 'up') world.targets.push(bowRange.targets[i]);
+  shots.targetsChanged();
+}
+const bowScore = {hits:0, shown:0};
+/** Drive the tank along the road and work the targets. @param {number} dt */
+function updateBowScenario(dt) {
+  const t = game.tank, d = bowRange.drive;
+  if (updateBowRange(bowRange, dt, t)) syncBowTargets();
+  stepHull(hull, t.speed, d.accel, t.turretDeg, dt);
+  game.driver.speed = t.speed;
+  game.driver.odo += t.speed * dt / 1609.34;
+  score(bowRange.popups, bowScore);
+  setText('bScore', `Hits ${bowScore.hits} / ${bowScore.shown}`);
+  if (bowRange.finished || d.u <= ROAD_END || d.v > 0) return;
+  bowRange.finished = true;
+  setText('bowDoneHits', `${bowScore.hits} of ${POPUPS} targets down`);
+  setText('bowDoneRounds', bowRange.rounds === 0 ? 'No rounds fired.'
+    : `${bowRange.rounds} rounds fired${bowScore.hits ? `, ${Math.round(bowRange.rounds / bowScore.hits)} for each hit` : ''}.`);
+  popup('bowDone', true);
+}
+$('bowAgain').addEventListener('click', () => startScenario('bow'));
+$('bowMenu').addEventListener('click', () => { popup('bowDone', false); popup('menuPop', true); });
 
 const muzzlePos = new THREE.Vector3(), muzzleDir = new THREE.Vector3(), muzzleQuat = new THREE.Quaternion();
 /** The last muzzle position as an array, reused for the flash effects (no garbage per round). */
@@ -502,6 +562,7 @@ const coaxShoot = (/** @type {boolean} */ tracer, /** @type {number} */ sx, /** 
 };
 const bowShoot = (/** @type {boolean} */ tracer, /** @type {number} */ sx, /** @type {number} */ sy) => {
   loader.bow--;
+  if (!bowRange.finished) bowRange.rounds++;
   launch(tracer ? MG_ROUNDS.tracer : MG_ROUNDS.ball, 'bowMgMuzzle', sx, sy);
   fx.mgFlash(muzzleAt);
   game.bowGunner.flash = 0.05; // the glow under the periscope
@@ -583,6 +644,7 @@ const before = {x:0, z:0, heading:0};
 
 /** Powertrain and hull movement. Runs whatever station you are at. @param {number} dt */
 function updateDrive(dt) {
+  if (game.scenario === 'bow') { updateBowScenario(dt); return; } // the range's own driver
   const dv = game.driver, t = game.tank;
   dv.leftBrake = leftLever.value;
   dv.rightBrake = rightLever.value;
@@ -598,8 +660,8 @@ function updateDrive(dt) {
   driveIn.gear = dv.gear; driveIn.clutch = dv.clutch; driveIn.throttle = dv.throttle; driveIn.starter = dv.starter;
   driveIn.brake = oneTrack ? both : brake; driveIn.grade = tilt.grade; driveIn.drag = oneTrack ? BROKEN_DRAG : 0;
   const r = stepDrivetrain(engine, driveIn, t.driveV, dt);
-  // Both tracks broken: nothing moves, whatever the engine does (in gear it labours and stalls).
-  t.driveV = noTrack ? 0 : r.v;
+  // Both tracks broken, or nose down in a trench: nothing moves, whatever the engine does.
+  t.driveV = noTrack || trench.stuck ? 0 : r.v;
   // One track broken: the good one still drives and the hull pivots about the broken one, which just
   // drags. The centre moves at half the good track's speed and the levers cannot steer.
   const v = oneTrack ? t.driveV / 2 : t.driveV;
@@ -613,7 +675,11 @@ function updateDrive(dt) {
   t.heading = (t.heading + t.yawRate * dt + 360) % 360;
   t.x += Math.sin(t.heading * D) * t.speed * dt;
   t.z -= Math.cos(t.heading * D) * t.speed * dt;
-  if (game.scenario === 'training') collide(before);
+  if (game.scenario === 'training') {
+    collide(before);
+    crossTrenches(t.speed * dt);
+    if (trench.stuck) trench.tip += (trench.tipTarget - trench.tip) * Math.min(1, dt * 3); // falls in over about a second
+  }
   dv.running = engine.running;
   dv.rpm = rpmOf(engine);
   dv.speed = t.speed;
@@ -675,6 +741,28 @@ function collide(before) {
     showToast(`CRASH into the ${hit.solid.name} at ${mph.toFixed(0)} mph.${stall ? ' Engine stalled.' : ''}`, 5000);
   } else if (Math.abs(v) > 0.05) {
     showToast(`Bumped the ${hit.solid.name}.${stall ? ' Engine stalled.' : ''}`);
+  }
+}
+
+/**
+ * Trenches: a narrow one dips the nose going in and lurches the hull climbing out. A wide one swallows the
+ * front: the tank tips in, the engine stalls and it is stuck for good.
+ * @param {number} ds metres moved along the heading this step
+ */
+function crossTrenches(ds) {
+  const t = game.tank;
+  const ev = stepTrench(trench, TRENCHES, t.x, t.z, t.heading, ds, TRENCH_SPAN);
+  if (!ev) return;
+  const dir = Math.sign(ds);
+  if (ev === 'dip') hull.pitchV -= dir * Math.min(14, 4 + 3 * Math.abs(t.speed));
+  if (ev === 'climb') { hull.pitchV += dir * Math.min(18, 6 + 3 * Math.abs(t.speed)); t.driveV *= 0.85; }
+  if (ev === 'tip') {
+    const trWidth = TRENCHES[trench.gap].width;
+    t.speed = 0; t.driveV = 0; t.yawRate = 0;
+    const stall = engine.running;
+    if (stall) { engine.running = false; engine.omega = 0; }
+    hull.heaveV -= 0.4;
+    showToast(`${dir > 0 ? 'Nose' : 'Tail'} first into a ${trWidth.toFixed(1)} m trench: too wide to bridge (2.3 m at most). Stuck${stall ? ', engine stalled' : ''}. Menu, Driver training to start again.`, 9000);
   }
 }
 
@@ -828,7 +916,7 @@ function frame(now) {
 }
 
 // Testing hook: with ?dev in the address, the console can reach the game state.
-if (new URLSearchParams(location.search).has('dev')) Object.assign(window, {dev:{game, engine:() => engine, hull, loader, startScenario}});
+if (new URLSearchParams(location.search).has('dev')) Object.assign(window, {dev:{game, engine:() => engine, hull, loader, startScenario, bowRange}});
 
 layout();
 renderWeapon();

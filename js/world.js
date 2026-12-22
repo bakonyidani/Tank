@@ -97,7 +97,7 @@ function part(g, geo, mat, x, y, z) {
 }
 
 /** @param {Prop} p */
-function buildProp(p) {
+export function buildProp(p) {
   const g = new THREE.Group();
   const s = p.size;
   if (p.kind === 'house') {
@@ -156,7 +156,7 @@ function rangeBoard(dist) {
 /**
  * Something on the range that a shot can hit. Hit tests run in the target's own frame against `box`.
  * @typedef {Object} Target
- * @property {'tank'|'truck'} kind   tank = hard (for AP later), truck = soft (HE destroys it)
+ * @property {'tank'|'truck'|'soldier'} kind   tank = hard (for AP later), truck = soft (HE destroys it), soldier = pop-up figure
  * @property {number} dist           the range it stands at, m
  * @property {THREE.Group} group
  * @property {THREE.Box3} box        local bounding box
@@ -279,6 +279,7 @@ export function createWorld() {
   scene.add(sun);
 
   const ground = buildGround();
+  ground.renderOrder = -4; // drawn first, so trench openings (training.js) can cut through it
   scene.add(ground);
 
   const props = new THREE.Group();

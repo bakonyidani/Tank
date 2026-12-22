@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Sherman crew</title>
+<meta name="claude:search" content="A tank crew game for a phone held sideways. You sit at the commander, gunner, driver or bow gunner station of a WW2 M4 Sherman, look out through its periscopes and work its controls. Levels: a firing range, a bow machine gun range with pop-up targets, and driver training.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -142,6 +143,9 @@ body[data-station=bowGunner]{background:#14160e}
 #bAim .knob{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#59613a,#2f3420);border:2px solid var(--ink);box-shadow:0 3px 10px rgba(0,0,0,.5);pointer-events:none;z-index:1}
 #bAim .rate{right:0}
 #bBox{position:absolute;left:10px;top:8px;font-size:13px;color:var(--dim);pointer-events:none}
+#bScore{position:fixed;left:max(14px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));padding:6px 12px;border-radius:8px;background:var(--panel);font:700 20px/1.1 "Saira Condensed",sans-serif;pointer-events:none}
+#bScore[hidden]{display:none!important}
+#bowDone .row{display:flex;gap:8px;margin-top:8px}
 #bAim.reloading{opacity:.55;border-color:rgba(230,235,210,.3)}
 /* Bow gun firing: its flash lights up the bottom of the periscope from below. */
 #bWin.flash{background:linear-gradient(0deg,rgba(255,190,90,.55),rgba(255,160,60,.12) 22%,transparent 40%)}
@@ -256,7 +260,11 @@ body[data-map] .compass{display:none!important}
 <div id="bWin" class="view bow" aria-hidden="true"></div>
 <div id="bAim" class="bow" role="group" aria-label="Aim the bow machine gun: drag your thumb on the pad"><div class="rate" id="bAimRead">ahead · level</div><div id="bBox">Boxes 25</div><div class="knob"></div></div>
 </div>
+<div id="bScore" class="bow" hidden></div>
 <div id="toast" role="status"></div>
+<div id="bowDone" class="pop" hidden>
+  <div class="card"><h2>End of the road</h2><p><b id="bowDoneHits"></b></p><p id="bowDoneRounds"></p><div class="row"><button class="btn" id="bowAgain">Again</button><button class="btn" id="bowMenu">Menu</button></div></div>
+</div>
 <div id="stPop" class="pop" hidden>
   <div class="card"><div class="head"><h2>Crew station</h2><button class="x" id="menuBtn">Menu</button><button class="x" data-close>Close</button></div><div id="stList"></div></div>
 </div>
@@ -267,6 +275,7 @@ body[data-map] .compass{display:none!important}
       <button id="menuResume">Resume</button>
       <h3>Scenarios</h3>
       <button data-scenario="range">Firing range<small>Test field with targets from 200 m to 2.5 km. Starts at the commander.</small></button>
+      <button data-scenario="bow">Bow gun range<small>The tank drives down a road by itself. Hit the soldier targets that pop up left and right.</small></button>
       <button data-scenario="training">Driver training<small>Marked track with buildings. Starts in the driver's seat, engine off.</small></button>
       <button id="menuHelp" class="plain">Crew manual</button>
     </div>
@@ -318,6 +327,7 @@ body[data-map] .compass{display:none!important}
       <li>You look through a fixed periscope, like the driver's. The .30 cal in the ball mount has no sight of its own.</li>
       <li>Right thumb on the pad: touching it pulls the trigger, and dragging swings the gun while it fires, about 20° left or right, 10° down and 15° up. Lift your thumb to stop. The gun stays where you leave it, and the knob shows where it points.</li>
       <li>No sight: watch the tracers (every fifth round) and walk them onto the target. A belt is 250 rounds, about 30 s of fire. When it runs out you change it yourself (about 8 s) and the pad is dead meanwhile. The pad shows the boxes left.</li>
+      <li>Bow gun range (main menu): the tank drives itself down a winding road at 8 mph. Twenty soldier-sized targets pop up left and right, 40 to 60 m ahead, in a new order every run. One round knocks a target down; missed ones drop again after 5 to 8 s. The count is bottom left: hits / targets shown.</li>
     </ul>
     <h3>Driver</h3>
     <ul>
@@ -329,6 +339,7 @@ body[data-map] .compass{display:none!important}
       <li>The engine starts off. Hold START (red) in N until it catches. Starting off in a high gear, or stopping in gear, stalls it. It will only crank in N.</li>
       <li>Driver training (main menu): drive up the dirt track between the posts. Posts fold under the tracks. Buildings are solid: run into one and the tank stops dead, and above a walking pace that is a crash that throws the hull forward. Unless your thumb is on the gear lever (clutch in), the engine stalls.</li>
       <li>Steer round the steel tank traps (Czech hedgehogs) on and beside the track. Run onto one and it breaks the track on that side. The engine keeps running and the other track still drives, but the tank can only pivot round the broken one. Break both and it cannot move. Start the training again from the menu.</li>
+      <li>Trenches cross the track first. The Sherman bridges a gap up to about 2.3 m: the nose dips going in and the hull lurches climbing out. A wider trench swallows the front: the tank tips in, the engine stalls and it is stuck. The two wide ones only cover half the track, so look and pick the narrow side.</li>
       <li>Three hills cross the track; the yellow board at the foot gives the steepest grade. Steepest steady climb in each gear at full throttle: 1st about 60 % (the tracks' grip runs out before the engine does), 2nd 35 %, 3rd 17 %, 4th 8 %, 5th 3 %. Change down before the hill: a stall on the slope holds the tank in gear, and in N it rolls back. Downhill it gathers speed unless you brake or stay in a low gear and let the engine hold it back.</li>
       <li>Bottom left: speedometer (mph) with a mileage counter in tenths, rev counter (tachometer), fuel and starter. Top speed is about 26 mph in 5th. Top right: the hull compass, with the heading under the red line.</li>
     </ul>
