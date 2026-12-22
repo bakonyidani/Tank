@@ -31,6 +31,7 @@ Plain ES modules loaded straight by the browser. No build, no TypeScript (JSDoc 
 | `js/textures.js` | Procedural canvas textures (ground grain, grime, rust, canvas, charred, shadow blob) | Three.js |
 | `js/fx.js` | Muzzle flashes, HE/AP bursts, craters, dust puffs, burning wrecks | Three.js |
 | `js/terrain.js` | Ground height (flat, plus sine hills on the training course), hull tilt from four sample points | neither (pure) |
+| `js/trench.js` | Trench crossing: bridged, dip and climb, or tip in and stuck | neither (pure) |
 | `js/collide.js` | Ground-plane collisions: tank footprint vs oriented boxes; obstacle kinds none / crush / solid / trap | neither (pure) |
 | `js/training.js` | Driver training course: dirt track, marker posts (crushable), buildings (solid), Czech hedgehogs (trap) and their collision boxes | Three.js |
 | `js/sherman.js` | Low-poly M4A3 (75) model, rigged turret/gun/bow MG, named mounts for every crew sight and muzzle | Three.js |

@@ -279,6 +279,7 @@ export function createWorld() {
   scene.add(sun);
 
   const ground = buildGround();
+  ground.renderOrder = -4; // drawn first, so trench openings (training.js) can cut through it
   scene.add(ground);
 
   const props = new THREE.Group();
